@@ -1,0 +1,181 @@
+{
+  "hardware": {
+    "gpu_name": "Quadro P2000",
+    "gpu_memory_gb": 4.914,
+    "cuda_version": "12.1",
+    "pytorch_version": "2.5.1+cu121"
+  },
+  "methodology": {
+    "warmup_runs": 2,
+    "timed_runs": 5,
+    "synchronization": "torch.cuda.synchronize() before and after each run",
+    "memory_tracking": "torch.cuda.max_memory_allocated() after timed runs",
+    "reference": "Gandiva (OSDI'18), Tiresias (NSDI'19) profiling methodology"
+  },
+  "workloads": {
+    "resnet18_training": {
+      "name": "resnet18_training",
+      "job_type": "training",
+      "description": "ResNet-18, CIFAR-10 scale, batch=64, 100 batches/run",
+      "cpu_exec_mean_s": 56.5649894349277,
+      "cpu_exec_std_s": 0.13784676871222704,
+      "cpu_exec_all_s": [
+        56.40020075486973,
+        56.66876900708303,
+        56.712842725683004,
+        56.646969891153276,
+        56.39616479584947
+      ],
+      "gpu_exec_mean_s": 11.533023462165147,
+      "gpu_exec_std_s": 0.047095490211743724,
+      "gpu_exec_all_s": [
+        11.466090333182365,
+        11.499875247944146,
+        11.534106575883925,
+        11.565064337104559,
+        11.59998081671074
+      ],
+      "gpu_memory_peak_mb": 458.2412109375,
+      "speedup_mean": 4.9046,
+      "cpu_only": false
+    },
+    "lstm_lm_training": {
+      "name": "lstm_lm_training",
+      "job_type": "training",
+      "description": "2-layer LSTM LM, hidden=512, seq=128, batch=32, 80 batches/run",
+      "cpu_exec_mean_s": 43.471527312882245,
+      "cpu_exec_std_s": 0.10813912997504448,
+      "cpu_exec_all_s": [
+        43.56822823174298,
+        43.373560696840286,
+        43.52413689997047,
+        43.57896428089589,
+        43.3127464549616
+      ],
+      "gpu_exec_mean_s": 10.905537838954478,
+      "gpu_exec_std_s": 0.05889522105240785,
+      "gpu_exec_all_s": [
+        10.804871950764209,
+        10.87815388198942,
+        10.92330762417987,
+        10.955059946980327,
+        10.966295790858567
+      ],
+      "gpu_memory_peak_mb": 881.1796875,
+      "speedup_mean": 3.9862,
+      "cpu_only": false
+    },
+    "resnet50_inference": {
+      "name": "resnet50_inference",
+      "job_type": "inference",
+      "description": "ResNet-50, ImageNet resolution (224\u00d7224), batch=64",
+      "cpu_exec_mean_s": 2.5092549060471354,
+      "cpu_exec_std_s": 0.0025947787770920806,
+      "cpu_exec_all_s": [
+        2.5068419030867517,
+        2.5114158811047673,
+        2.5117248850874603,
+        2.510848849080503,
+        2.5054430118761957
+      ],
+      "gpu_exec_mean_s": 0.3210436088964343,
+      "gpu_exec_std_s": 0.0011399154759998932,
+      "gpu_exec_all_s": [
+        0.3188311322592199,
+        0.32132070325315,
+        0.32130598183721304,
+        0.32171146804466844,
+        0.3220487590879202
+      ],
+      "gpu_memory_peak_mb": 789.35302734375,
+      "speedup_mean": 7.8159,
+      "cpu_only": false
+    },
+    "bert_tokenization_pipeline": {
+      "name": "bert_tokenization_pipeline",
+      "job_type": "preprocessing",
+      "description": "BERT tokenizer (HuggingFace fast), 5000 variable-length sentences",
+      "cpu_exec_mean_s": 0.6368877192027866,
+      "cpu_exec_std_s": 0.041743877955329585,
+      "cpu_exec_all_s": [
+        0.6063543031923473,
+        0.6265730317682028,
+        0.6278265719301999,
+        0.7181739672087133,
+        0.6055107219144702
+      ],
+      "gpu_exec_mean_s": null,
+      "gpu_exec_std_s": null,
+      "gpu_exec_all_s": null,
+      "gpu_memory_peak_mb": 0.0,
+      "speedup_mean": null,
+      "cpu_only": true
+    },
+    "tabular_feature_extraction": {
+      "name": "tabular_feature_extraction",
+      "job_type": "preprocessing",
+      "description": "StandardScaler + PCA(50), 50000 samples \u00d7 200 features",
+      "cpu_exec_mean_s": 0.16177405193448066,
+      "cpu_exec_std_s": 0.0005267276847606877,
+      "cpu_exec_all_s": [
+        0.16224560886621475,
+        0.16224473528563976,
+        0.16156335407868028,
+        0.16197012178599834,
+        0.1608464396558702
+      ],
+      "gpu_exec_mean_s": null,
+      "gpu_exec_std_s": null,
+      "gpu_exec_all_s": null,
+      "gpu_memory_peak_mb": 0.0,
+      "speedup_mean": null,
+      "cpu_only": true
+    },
+    "cnn_hpo_trial": {
+      "name": "cnn_hpo_trial",
+      "job_type": "hpo",
+      "description": "3-layer CNN HPO trial, 5 epochs \u00d7 50 batches, batch=32",
+      "cpu_exec_mean_s": 6.634402675926685,
+      "cpu_exec_std_s": 0.052396870531968585,
+      "cpu_exec_all_s": [
+        6.571058338973671,
+        6.658265560399741,
+        6.612122333142906,
+        6.607225221116096,
+        6.723341926001012
+      ],
+      "gpu_exec_mean_s": 1.7095369135029614,
+      "gpu_exec_std_s": 0.0034039704944397522,
+      "gpu_exec_all_s": [
+        1.7050984553061426,
+        1.7073879521340132,
+        1.7086098878644407,
+        1.7117900899611413,
+        1.7147981822490692
+      ],
+      "gpu_memory_peak_mb": 70.806640625,
+      "speedup_mean": 3.8808,
+      "cpu_only": false
+    },
+    "logreg_hpo_trial": {
+      "name": "logreg_hpo_trial",
+      "job_type": "hpo",
+      "description": "LogReg HPO (3 configs \u00d7 C sweep), 20000 samples, 100 features",
+      "cpu_exec_mean_s": 0.6088014566339552,
+      "cpu_exec_std_s": 0.09540798436958373,
+      "cpu_exec_all_s": [
+        0.5646291831508279,
+        0.7384608741849661,
+        0.6480990112759173,
+        0.6397385098971426,
+        0.4530797046609223
+      ],
+      "gpu_exec_mean_s": null,
+      "gpu_exec_std_s": null,
+      "gpu_exec_all_s": null,
+      "gpu_memory_peak_mb": 0.0,
+      "speedup_mean": null,
+      "cpu_only": true
+    }
+  }
+}

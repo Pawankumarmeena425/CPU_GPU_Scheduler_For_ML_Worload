@@ -1,0 +1,69 @@
+ML Workload Profiling Report
+============================================================
+GPU: Quadro P2000 (4.914 GB VRAM)
+CUDA: 12.1  |  PyTorch: 2.5.1+cu121
+Methodology: 2 warmup + 5 timed runs, CUDA synchronized
+
+Workload Results
+------------------------------------------------------------
+
+resnet18_training
+  Type       : training
+  Description: ResNet-18, CIFAR-10 scale, batch=64, 100 batches/run
+  CPU mean   : 56.5650s ± 0.1378s
+  CPU runs   : [56.4002, 56.6688, 56.7128, 56.647, 56.3962]
+  GPU mean   : 11.5330s ± 0.0471s
+  GPU runs   : [11.4661, 11.4999, 11.5341, 11.5651, 11.6]
+  Speedup    : 4.9046x  (t_cpu / t_gpu)
+  Peak VRAM  : 458.2 MB
+
+lstm_lm_training
+  Type       : training
+  Description: 2-layer LSTM LM, hidden=512, seq=128, batch=32, 80 batches/run
+  CPU mean   : 43.4715s ± 0.1081s
+  CPU runs   : [43.5682, 43.3736, 43.5241, 43.579, 43.3127]
+  GPU mean   : 10.9055s ± 0.0589s
+  GPU runs   : [10.8049, 10.8782, 10.9233, 10.9551, 10.9663]
+  Speedup    : 3.9862x  (t_cpu / t_gpu)
+  Peak VRAM  : 881.2 MB
+
+resnet50_inference
+  Type       : inference
+  Description: ResNet-50, ImageNet resolution (224×224), batch=64
+  CPU mean   : 2.5093s ± 0.0026s
+  CPU runs   : [2.5068, 2.5114, 2.5117, 2.5108, 2.5054]
+  GPU mean   : 0.3210s ± 0.0011s
+  GPU runs   : [0.3188, 0.3213, 0.3213, 0.3217, 0.322]
+  Speedup    : 7.8159x  (t_cpu / t_gpu)
+  Peak VRAM  : 789.4 MB
+
+bert_tokenization_pipeline
+  Type       : preprocessing
+  Description: BERT tokenizer (HuggingFace fast), 5000 variable-length sentences
+  CPU mean   : 0.6369s ± 0.0417s
+  CPU runs   : [0.6064, 0.6266, 0.6278, 0.7182, 0.6055]
+  GPU        : N/A (CPU-only workload)
+
+tabular_feature_extraction
+  Type       : preprocessing
+  Description: StandardScaler + PCA(50), 50000 samples × 200 features
+  CPU mean   : 0.1618s ± 0.0005s
+  CPU runs   : [0.1622, 0.1622, 0.1616, 0.162, 0.1608]
+  GPU        : N/A (CPU-only workload)
+
+cnn_hpo_trial
+  Type       : hpo
+  Description: 3-layer CNN HPO trial, 5 epochs × 50 batches, batch=32
+  CPU mean   : 6.6344s ± 0.0524s
+  CPU runs   : [6.5711, 6.6583, 6.6121, 6.6072, 6.7233]
+  GPU mean   : 1.7095s ± 0.0034s
+  GPU runs   : [1.7051, 1.7074, 1.7086, 1.7118, 1.7148]
+  Speedup    : 3.8808x  (t_cpu / t_gpu)
+  Peak VRAM  : 70.8 MB
+
+logreg_hpo_trial
+  Type       : hpo
+  Description: LogReg HPO (3 configs × C sweep), 20000 samples, 100 features
+  CPU mean   : 0.6088s ± 0.0954s
+  CPU runs   : [0.5646, 0.7385, 0.6481, 0.6397, 0.4531]
+  GPU        : N/A (CPU-only workload)
