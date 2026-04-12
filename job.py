@@ -71,10 +71,12 @@ class Job:
     gpu_exec_time : Estimated execution time on a single GPU slot (seconds)
     gpu_memory_gb : GPU memory required in GB (0 if job cannot use GPU)
     num_gpus      : Number of GPU slots required (1 for most jobs)
+    num_gpus_required: Number of GPU slots required for gang scheduling
     arrival_time  : Simulation time at which job arrives
     start_time    : Time job begins execution (set by scheduler)
     finish_time   : Time job completes execution (set by scheduler)
     assigned_to   : 'gpu' or 'cpu' (set by scheduler)
+    remaining_time: Remaining GPU time after preemption
     """
     job_type:       JobType
     priority_class: PriorityClass
@@ -82,10 +84,12 @@ class Job:
     gpu_exec_time:  float           # seconds
     gpu_memory_gb:  float           # GB required
     num_gpus:       int = 1
+    num_gpus_required: int = 1
     arrival_time:   float = 0.0
     start_time:     Optional[float] = field(default=None, repr=False)
     finish_time:    Optional[float] = field(default=None, repr=False)
     assigned_to:    Optional[str]   = field(default=None, repr=False)
+    remaining_time: Optional[float] = field(default=None, repr=False)
     job_id:         str             = field(default_factory=lambda: str(uuid.uuid4())[:8])
 
     @property

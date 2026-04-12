@@ -10,60 +10,97 @@ Workload Results
 resnet18_training
   Type       : training
   Description: ResNet-18, CIFAR-10 scale, batch=64, 100 batches/run
-  CPU mean   : 56.5650s ± 0.1378s
-  CPU runs   : [56.4002, 56.6688, 56.7128, 56.647, 56.3962]
-  GPU mean   : 11.5330s ± 0.0471s
-  GPU runs   : [11.4661, 11.4999, 11.5341, 11.5651, 11.6]
-  Speedup    : 4.9046x  (t_cpu / t_gpu)
-  Peak VRAM  : 458.2 MB
+  CPU mean   : 58.2505s ± 0.0819s
+  CPU runs   : [58.1357, 58.2632, 58.3022, 58.1858, 58.3659]
+  GPU mean   : 11.5422s ± 0.0503s
+  GPU runs   : [11.4713, 11.5072, 11.5407, 11.5787, 11.6132]
+  Speedup    : 5.0467x  (t_cpu / t_gpu)
+  Peak VRAM  : 458.7 MB
+
+mobilenetv2_training
+  Type       : training
+  Description: MobileNetV2, CIFAR-10 scale, batch=64, 100 batches/run
+  CPU mean   : 15.0884s ± 0.3173s
+  CPU runs   : [14.7613, 14.7428, 15.5035, 15.4065, 15.0282]
+  GPU mean   : 3.1247s ± 0.2414s
+  GPU runs   : [3.2152, 3.5442, 3.0715, 2.8881, 2.9046]
+  Speedup    : 4.8287x  (t_cpu / t_gpu)
+  Peak VRAM  : 142.0 MB
 
 lstm_lm_training
   Type       : training
   Description: 2-layer LSTM LM, hidden=512, seq=128, batch=32, 80 batches/run
-  CPU mean   : 43.4715s ± 0.1081s
-  CPU runs   : [43.5682, 43.3736, 43.5241, 43.579, 43.3127]
-  GPU mean   : 10.9055s ± 0.0589s
-  GPU runs   : [10.8049, 10.8782, 10.9233, 10.9551, 10.9663]
-  Speedup    : 3.9862x  (t_cpu / t_gpu)
-  Peak VRAM  : 881.2 MB
+  CPU mean   : 45.1810s ± 0.6640s
+  CPU runs   : [46.3557, 45.4358, 44.8478, 44.7867, 44.4787]
+  GPU mean   : 10.9057s ± 0.0691s
+  GPU runs   : [10.7969, 10.8516, 10.9472, 10.9696, 10.9632]
+  Speedup    : 4.1429x  (t_cpu / t_gpu)
+  Peak VRAM  : 880.3 MB
 
 resnet50_inference
   Type       : inference
   Description: ResNet-50, ImageNet resolution (224×224), batch=64
-  CPU mean   : 2.5093s ± 0.0026s
-  CPU runs   : [2.5068, 2.5114, 2.5117, 2.5108, 2.5054]
-  GPU mean   : 0.3210s ± 0.0011s
-  GPU runs   : [0.3188, 0.3213, 0.3213, 0.3217, 0.322]
-  Speedup    : 7.8159x  (t_cpu / t_gpu)
-  Peak VRAM  : 789.4 MB
+  CPU mean   : 2.9636s ± 0.0315s
+  CPU runs   : [2.9907, 2.9189, 2.9676, 2.938, 3.0029]
+  GPU mean   : 0.3211s ± 0.0012s
+  GPU runs   : [0.3195, 0.3204, 0.3214, 0.3211, 0.3231]
+  Speedup    : 9.2294x  (t_cpu / t_gpu)
+  Peak VRAM  : 985.4 MB
+
+mobilenetv2_inference
+  Type       : inference
+  Description: MobileNetV2, ImageNet resolution (224×224), batch=128
+  CPU mean   : 2.3341s ± 0.0277s
+  CPU runs   : [2.3048, 2.347, 2.3469, 2.3722, 2.2996]
+  GPU mean   : 0.2282s ± 0.0008s
+  GPU runs   : [0.2287, 0.2277, 0.2294, 0.2281, 0.2272]
+  Speedup    : 10.2290x  (t_cpu / t_gpu)
+  Peak VRAM  : 1378.2 MB
+
+distilbert_inference
+  Type       : inference
+  Description: DistilBERT-base seq classification, batch=16, seq_len=128
+  CPU mean   : 0.3358s ± 0.0117s
+  CPU runs   : [0.3297, 0.3591, 0.3291, 0.3315, 0.3296]
+  GPU mean   : 0.1100s ± 0.0001s
+  GPU runs   : [0.1101, 0.1101, 0.1099, 0.11, 0.1101]
+  Speedup    : 3.0517x  (t_cpu / t_gpu)
+  Peak VRAM  : 339.4 MB
+
+image_augmentation_pipeline
+  Type       : preprocessing
+  Description: Torch augmentation pipeline (resize+flip+jitter+normalize), 1000 images
+  CPU mean   : 0.9602s ± 0.0096s
+  CPU runs   : [0.9627, 0.9742, 0.9462, 0.9536, 0.9644]
+  GPU        : N/A (CPU-only workload)
 
 bert_tokenization_pipeline
   Type       : preprocessing
   Description: BERT tokenizer (HuggingFace fast), 5000 variable-length sentences
-  CPU mean   : 0.6369s ± 0.0417s
-  CPU runs   : [0.6064, 0.6266, 0.6278, 0.7182, 0.6055]
+  CPU mean   : 0.6445s ± 0.0455s
+  CPU runs   : [0.6306, 0.6153, 0.617, 0.6246, 0.7347]
   GPU        : N/A (CPU-only workload)
 
 tabular_feature_extraction
   Type       : preprocessing
   Description: StandardScaler + PCA(50), 50000 samples × 200 features
-  CPU mean   : 0.1618s ± 0.0005s
-  CPU runs   : [0.1622, 0.1622, 0.1616, 0.162, 0.1608]
+  CPU mean   : 0.1852s ± 0.0025s
+  CPU runs   : [0.1851, 0.1896, 0.1834, 0.1854, 0.1823]
   GPU        : N/A (CPU-only workload)
 
 cnn_hpo_trial
   Type       : hpo
   Description: 3-layer CNN HPO trial, 5 epochs × 50 batches, batch=32
-  CPU mean   : 6.6344s ± 0.0524s
-  CPU runs   : [6.5711, 6.6583, 6.6121, 6.6072, 6.7233]
-  GPU mean   : 1.7095s ± 0.0034s
-  GPU runs   : [1.7051, 1.7074, 1.7086, 1.7118, 1.7148]
-  Speedup    : 3.8808x  (t_cpu / t_gpu)
+  CPU mean   : 6.5707s ± 0.0167s
+  CPU runs   : [6.5462, 6.5926, 6.586, 6.5646, 6.5639]
+  GPU mean   : 1.7075s ± 0.0021s
+  GPU runs   : [1.704, 1.7062, 1.7081, 1.71, 1.709]
+  Speedup    : 3.8482x  (t_cpu / t_gpu)
   Peak VRAM  : 70.8 MB
 
 logreg_hpo_trial
   Type       : hpo
   Description: LogReg HPO (3 configs × C sweep), 20000 samples, 100 features
-  CPU mean   : 0.6088s ± 0.0954s
-  CPU runs   : [0.5646, 0.7385, 0.6481, 0.6397, 0.4531]
+  CPU mean   : 2.5534s ± 0.1387s
+  CPU runs   : [2.727, 2.6552, 2.412, 2.371, 2.602]
   GPU        : N/A (CPU-only workload)

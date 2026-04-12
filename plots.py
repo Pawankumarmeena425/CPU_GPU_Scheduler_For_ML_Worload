@@ -1,243 +1,258 @@
 """
-plots.py — Visualization suite for scheduler comparison.
-
-Generates all plots needed for the final report:
-  1. Weighted completion time comparison (FCFS vs Smart, steady vs bursty)
-  2. GPU/CPU utilization over time
-  3. Dynamic threshold α(t) evolution
-  4. Speedup ratio distribution by job type
-  5. Jain's fairness index comparison
-  6. Sensitivity analysis plots (alpha_0 sweep)
-  7. Per-job-type performance breakdown
+plots.py — Visualization suite for scheduler comparison and mechanism validation.
 """
 
-import numpy as np
+import os
+from typing import Dict, List, Optional
+
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-from typing import List, Dict, Optional
+import numpy as np
+
 from job import Job, JobType
 from metrics import SchedulerMetrics
 
-# Color palette — clean academic style
+
 COLORS = {
-    "fcfs":          "#E74C3C",
-    "smart":         "#2ECC71",
-    "training":      "#3498DB",
-    "inference":     "#9B59B6",
-    "preprocessing": "#E67E22",
-    "hpo":           "#1ABC9C",
-    "threshold":     "#F39C12",
-    "neutral":       "#95A5A6",
+    "fcfs": "#D94F4F",
+    "sjf": "#3C78D8",
+    "smart": "#2E9F6E",
+    "training": "#4E79A7",
+    "inference": "#F28E2B",
+    "preprocessing": "#E15759",
+    "hpo": "#76B7B2",
+    "threshold": "#9C755F",
 }
 
-plt.rcParams.update({
-    "font.family":     "DejaVu Sans",
-    "font.size":       11,
-    "axes.titlesize":  13,
-    "axes.labelsize":  11,
-    "axes.grid":       True,
-    "grid.alpha":      0.3,
-    "figure.dpi":      120,
-})
+plt.rcParams.update(
+    {
+        "font.family": "DejaVu Sans",
+        "font.size": 11,
+        "axes.titlesize": 14,
+        "axes.labelsize": 12,
+        "axes.grid": False,
+        "figure.dpi": 150,
+    }
+)
 
 
-def plot_completion_time_comparison(
-    fcfs_metrics: SchedulerMetrics,
-    smart_metrics: SchedulerMetrics,
-    save_path: str = "plots/completion_comparison.png"
+def _ensure_plot_dir():
+    os.makedirs("plots", exist_ok=True)
+
+
+def _metric_extract(results: Dict[str, Dict[str, float]], metric: str):
+    sched_order = ["fcfs", "sjf", "smart"]
+    means = [results[s][f"{metric}_mean"] for s in sched_order]
+    stds = [results[s][f"{metric}_std"] for s in sched_order]
+    return sched_order, means, stds
+
+
+def plot_metric_bars_with_error(
+    repeated_results: Dict[str, Dict[str, float]],
+    metric: str,
+    ylabel: str,
+    title: str,
+    save_path: str,
 ):
-    """Bar chart comparing key metrics between FCFS and Smart scheduler."""
-    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
-    fig.suptitle("Scheduler Performance Comparison", fontsize=14, fontweight="bold", y=1.02)
+    sched_order, means, stds = _metric_extract(repeated_results, metric)
+    labels = [s.upper() for s in sched_order]
+    colors = [COLORS[s] for s in sched_order]
 
-    metrics_to_plot = [
-        ("avg_weighted_completion", "Avg Weighted\nCompletion Time (s)", 1.0),
-        ("avg_waiting_time",        "Mean Queue\nWaiting Time (s)",      1.0),
-        ("avg_turnaround_time",     "Mean Turnaround\nTime (s)",          1.0),
-    ]
-
-    for ax, (attr, label, scale) in zip(axes, metrics_to_plot):
-        fcfs_val  = getattr(fcfs_metrics, attr) * scale
-        smart_val = getattr(smart_metrics, attr) * scale
-        bars = ax.bar(
-            ["FCFS", "Smart"],
-            [fcfs_val, smart_val],
-            color=[COLORS["fcfs"], COLORS["smart"]],
-            edgecolor="black", linewidth=0.8, width=0.5
-        )
-        ax.set_title(label)
-        ax.set_ylabel("Seconds")
-        for bar, val in zip(bars, [fcfs_val, smart_val]):
-            ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() * 1.01,
-                    f"{val:.0f}s", ha="center", va="bottom", fontsize=10)
-        improvement = (fcfs_val - smart_val) / fcfs_val * 100 if fcfs_val > 0 else 0
-        ax.set_title(f"{label}\n(↓{improvement:.1f}% improvement)", fontsize=10)
-
-    plt.tight_layout()
-    import os; os.makedirs("plots", exist_ok=True)
-    plt.savefig(save_path, bbox_inches="tight")
-    plt.close()
-    print(f"  Saved: {save_path}")
-
-
-def plot_utilization_comparison(
-    fcfs_metrics: SchedulerMetrics,
-    smart_metrics: SchedulerMetrics,
-    save_path: str = "plots/utilization_comparison.png"
-):
-    """Grouped bar chart of GPU and CPU utilization."""
-    fig, ax = plt.subplots(figsize=(8, 5))
-
-    x = np.arange(2)
-    width = 0.3
-    fcfs_vals  = [fcfs_metrics.gpu_utilization * 100,  fcfs_metrics.cpu_utilization * 100]
-    smart_vals = [smart_metrics.gpu_utilization * 100, smart_metrics.cpu_utilization * 100]
-
-    bars1 = ax.bar(x - width/2, fcfs_vals,  width, label="FCFS",  color=COLORS["fcfs"],  alpha=0.85, edgecolor="black")
-    bars2 = ax.bar(x + width/2, smart_vals, width, label="Smart", color=COLORS["smart"], alpha=0.85, edgecolor="black")
+    fig, ax = plt.subplots(figsize=(7.5, 5))
+    x = np.arange(len(labels))
+    bars = ax.bar(x, means, yerr=stds, capsize=5, color=colors, edgecolor="black", linewidth=0.8)
 
     ax.set_xticks(x)
-    ax.set_xticklabels(["GPU Utilization", "CPU Utilization"])
-    ax.set_ylabel("Utilization (%)")
-    ax.set_title("Resource Utilization: FCFS vs Smart Scheduler", fontweight="bold")
-    ax.set_ylim(0, 110)
-    ax.legend()
-    ax.axhline(y=100, color="red", linestyle="--", alpha=0.4, label="Max capacity")
+    ax.set_xticklabels(labels)
+    ax.set_ylabel(ylabel, fontsize=12)
+    ax.set_title(title, fontsize=14, fontweight="bold")
 
-    for bar in list(bars1) + list(bars2):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1,
-                f"{bar.get_height():.1f}%", ha="center", va="bottom", fontsize=9)
+    for bar, val in zip(bars, means):
+        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() * 1.01, f"{val:.2f}", ha="center", va="bottom")
 
     plt.tight_layout()
-    import os; os.makedirs("plots", exist_ok=True)
-    plt.savefig(save_path, bbox_inches="tight")
+    _ensure_plot_dir()
+    plt.savefig(save_path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  Saved: {save_path}")
+
+
+def plot_completion_time_comparison(repeated_results: Dict[str, Dict[str, float]]):
+    plot_metric_bars_with_error(
+        repeated_results,
+        metric="avg_weighted_completion",
+        ylabel="Average Weighted Completion Time (s)",
+        title="Completion Time Comparison Across Schedulers",
+        save_path="plots/completion_comparison.png",
+    )
+
+
+def plot_waiting_time_comparison(repeated_results: Dict[str, Dict[str, float]]):
+    plot_metric_bars_with_error(
+        repeated_results,
+        metric="avg_waiting_time",
+        ylabel="Average Waiting Time (s)",
+        title="Queue Waiting Time Comparison",
+        save_path="plots/waiting_time_comparison.png",
+    )
+
+
+def plot_utilization_comparison(repeated_results: Dict[str, Dict[str, float]]):
+    sched_order, gpu_means, gpu_stds = _metric_extract(repeated_results, "gpu_utilization")
+    _, cpu_means, cpu_stds = _metric_extract(repeated_results, "cpu_utilization")
+
+    labels = [s.upper() for s in sched_order]
+    x = np.arange(len(labels))
+    width = 0.34
+
+    fig, ax = plt.subplots(figsize=(8.5, 5))
+    ax.bar(
+        x - width / 2,
+        np.array(gpu_means) * 100,
+        width,
+        yerr=np.array(gpu_stds) * 100,
+        capsize=4,
+        color="#5D9CEC",
+        edgecolor="black",
+        label="GPU",
+    )
+    ax.bar(
+        x + width / 2,
+        np.array(cpu_means) * 100,
+        width,
+        yerr=np.array(cpu_stds) * 100,
+        capsize=4,
+        color="#F4A261",
+        edgecolor="black",
+        label="CPU",
+    )
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels)
+    ax.set_ylabel("Utilization (%)", fontsize=12)
+    ax.set_title("Resource Utilization with Error Bars", fontsize=14, fontweight="bold")
+    ax.legend(frameon=False)
+
+    plt.tight_layout()
+    _ensure_plot_dir()
+    plt.savefig("plots/utilization_comparison.png", dpi=150, bbox_inches="tight")
+    plt.close()
+
+
+def plot_fairness_comparison(repeated_results: Dict[str, Dict[str, float]]):
+    plot_metric_bars_with_error(
+        repeated_results,
+        metric="jains_fairness_index",
+        ylabel="Jain's Fairness Index",
+        title="Fairness Comparison Across Schedulers",
+        save_path="plots/fairness_comparison.png",
+    )
 
 
 def plot_speedup_distribution(jobs: List[Job], save_path: str = "plots/speedup_distribution.png"):
-    """Histogram of speedup ratios by job type — motivates GPU assignment policy."""
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8))
-    fig.suptitle("GPU Speedup Ratio Distribution by Job Type\n(motivates threshold-based GPU assignment)",
-                 fontsize=13, fontweight="bold")
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7))
+    fig.suptitle("GPU Speedup Ratio Distribution by Job Type", fontsize=14, fontweight="bold")
 
-    job_types = list(JobType)
-    for ax, jt in zip(axes.flatten(), job_types):
-        type_jobs = [j for j in jobs if j.job_type == jt]
-        speedups = [j.speedup_ratio for j in type_jobs]
-        if speedups:
-            ax.hist(speedups, bins=30, color=COLORS[jt.value], edgecolor="black",
-                    alpha=0.8, linewidth=0.5)
-            ax.axvline(x=2.0, color="red", linestyle="--", linewidth=1.5, label="α₀ = 2.0")
-            ax.set_title(f"{jt.value.capitalize()} (n={len(speedups)})")
-            ax.set_xlabel("Speedup Ratio S_i = t_cpu / t_gpu")
-            ax.set_ylabel("Frequency")
-            ax.legend(fontsize=9)
+    for ax, jt in zip(axes.flatten(), list(JobType)):
+        values = [j.speedup_ratio for j in jobs if j.job_type == jt]
+        if not values:
+            continue
+        ax.hist(values, bins=25, color=COLORS[jt.value], edgecolor="black", linewidth=0.6)
+        ax.axvline(2.0, color="black", linestyle="--", linewidth=1.2)
+        ax.set_title(jt.value.capitalize())
+        ax.set_xlabel("Speedup S_i")
+        ax.set_ylabel("Count")
 
     plt.tight_layout()
-    import os; os.makedirs("plots", exist_ok=True)
-    plt.savefig(save_path, bbox_inches="tight")
+    _ensure_plot_dir()
+    plt.savefig(save_path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  Saved: {save_path}")
 
 
-def plot_fairness_comparison(
-    fcfs_metrics: SchedulerMetrics,
-    smart_metrics: SchedulerMetrics,
-    save_path: str = "plots/fairness_comparison.png"
+def plot_improvement_vs_preprocessing_fraction(
+    mechanism_results: List[Dict[str, float]],
+    save_path: str = "plots/improvement_vs_preprocessing_fraction.png",
 ):
-    """Bar chart comparing Jain's Fairness Index."""
-    fig, ax = plt.subplots(figsize=(6, 5))
-    vals = [fcfs_metrics.jains_fairness_index, smart_metrics.jains_fairness_index]
-    bars = ax.bar(["FCFS", "Smart"], vals,
-                  color=[COLORS["fcfs"], COLORS["smart"]],
-                  edgecolor="black", linewidth=0.8, width=0.4)
-    ax.set_ylim(0, 1.1)
-    ax.axhline(y=1.0, color="green", linestyle="--", alpha=0.6, label="Perfect fairness (J=1)")
-    ax.set_ylabel("Jain's Fairness Index")
-    ax.set_title("Scheduling Fairness\n(higher = more fair)", fontweight="bold")
-    ax.legend()
-    for bar, val in zip(bars, vals):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.01,
-                f"{val:.4f}", ha="center", va="bottom", fontsize=11, fontweight="bold")
-    plt.tight_layout()
-    import os; os.makedirs("plots", exist_ok=True)
-    plt.savefig(save_path, bbox_inches="tight")
-    plt.close()
-    print(f"  Saved: {save_path}")
+    x = [r["preprocessing_fraction"] * 100 for r in mechanism_results]
+    y = [r["improvement_pct"] for r in mechanism_results]
 
-
-def plot_sensitivity_alpha(sensitivity_results: List[Dict], save_path: str = "plots/sensitivity_alpha.png"):
-    """Line plot of smart scheduler metrics vs alpha_0."""
-    alphas = [r["alpha_0"] for r in sensitivity_results]
-    completions = [r["avg_weighted_completion_mean"] for r in sensitivity_results]
-    gpu_utils   = [r["gpu_utilization_mean"] * 100 for r in sensitivity_results]
-    fairness    = [r["jains_fairness_mean"] for r in sensitivity_results]
-
-    fig, axes = plt.subplots(1, 3, figsize=(14, 4))
-    fig.suptitle("Sensitivity Analysis: Effect of Base Threshold α₀", fontweight="bold")
-
-    for ax, vals, label, color in zip(
-        axes,
-        [completions, gpu_utils, fairness],
-        ["Avg Weighted Completion Time (s)", "GPU Utilization (%)", "Jain's Fairness Index"],
-        [COLORS["smart"], COLORS["training"], COLORS["threshold"]]
-    ):
-        ax.plot(alphas, vals, "o-", color=color, linewidth=2, markersize=7)
-        ax.set_xlabel("α₀ (base threshold)")
-        ax.set_ylabel(label)
-        ax.set_title(label)
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.plot(x, y, marker="o", linewidth=2, color=COLORS["smart"])
+    ax.set_xlabel("Preprocessing Fraction (%)", fontsize=12)
+    ax.set_ylabel("Completion Time Improvement over FCFS (%)", fontsize=12)
+    ax.set_title("Mechanism Validation: Improvement vs Preprocessing Mix", fontsize=14, fontweight="bold")
 
     plt.tight_layout()
-    import os; os.makedirs("plots", exist_ok=True)
-    plt.savefig(save_path, bbox_inches="tight")
+    _ensure_plot_dir()
+    plt.savefig(save_path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  Saved: {save_path}")
+
+
+def plot_threshold_evolution(
+    threshold_history: List[tuple],
+    save_path: str = "plots/threshold_evolution.png",
+):
+    if not threshold_history:
+        return
+
+    t_vals = [p[0] for p in threshold_history]
+    a_vals = [p[1] for p in threshold_history]
+
+    fig, ax = plt.subplots(figsize=(8.5, 5))
+    ax.plot(t_vals, a_vals, color=COLORS["threshold"], linewidth=1.8)
+    ax.set_xlabel("Simulation Time (s)", fontsize=12)
+    ax.set_ylabel("Dynamic Threshold alpha(t)", fontsize=12)
+    ax.set_title("Adaptive Threshold Evolution Over Time", fontsize=14, fontweight="bold")
+
+    plt.tight_layout()
+    _ensure_plot_dir()
+    plt.savefig(save_path, dpi=150, bbox_inches="tight")
+    plt.close()
 
 
 def plot_per_type_breakdown(
     fcfs_metrics: SchedulerMetrics,
+    sjf_metrics: SchedulerMetrics,
     smart_metrics: SchedulerMetrics,
-    save_path: str = "plots/per_type_breakdown.png"
+    save_path: str = "plots/per_type_breakdown.png",
 ):
-    """Per-job-type turnaround time comparison."""
-    if not fcfs_metrics.per_type_avg_turnaround or not smart_metrics.per_type_avg_turnaround:
-        return
-
-    job_types = list(fcfs_metrics.per_type_avg_turnaround.keys())
-    fcfs_vals  = [fcfs_metrics.per_type_avg_turnaround.get(jt, 0) for jt in job_types]
-    smart_vals = [smart_metrics.per_type_avg_turnaround.get(jt, 0) for jt in job_types]
+    job_types = [jt.value for jt in JobType]
+    fcfs_vals = [fcfs_metrics.per_type_avg_turnaround.get(jt, 0.0) for jt in job_types]
+    sjf_vals = [sjf_metrics.per_type_avg_turnaround.get(jt, 0.0) for jt in job_types]
+    smart_vals = [smart_metrics.per_type_avg_turnaround.get(jt, 0.0) for jt in job_types]
 
     x = np.arange(len(job_types))
-    width = 0.35
+    width = 0.25
+
     fig, ax = plt.subplots(figsize=(10, 5))
-    ax.bar(x - width/2, fcfs_vals,  width, label="FCFS",  color=COLORS["fcfs"],  alpha=0.85, edgecolor="black")
-    ax.bar(x + width/2, smart_vals, width, label="Smart", color=COLORS["smart"], alpha=0.85, edgecolor="black")
+    ax.bar(x - width, fcfs_vals, width, label="FCFS", color=COLORS["fcfs"], edgecolor="black")
+    ax.bar(x, sjf_vals, width, label="SJF", color=COLORS["sjf"], edgecolor="black")
+    ax.bar(x + width, smart_vals, width, label="SMART", color=COLORS["smart"], edgecolor="black")
+
     ax.set_xticks(x)
-    ax.set_xticklabels([jt.capitalize() for jt in job_types])
-    ax.set_ylabel("Mean Turnaround Time (s)")
-    ax.set_title("Per-Job-Type Average Turnaround Time", fontweight="bold")
-    ax.legend()
+    ax.set_xticklabels([j.capitalize() for j in job_types])
+    ax.set_ylabel("Average Turnaround Time (s)", fontsize=12)
+    ax.set_title("Per-Job-Type Turnaround Comparison", fontsize=14, fontweight="bold")
+    ax.legend(frameon=False)
+
     plt.tight_layout()
-    import os; os.makedirs("plots", exist_ok=True)
-    plt.savefig(save_path, bbox_inches="tight")
+    _ensure_plot_dir()
+    plt.savefig(save_path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  Saved: {save_path}")
 
 
 def generate_all_plots(
-    fcfs_metrics: SchedulerMetrics,
-    smart_metrics: SchedulerMetrics,
+    repeated_results: Dict[str, Dict[str, float]],
+    mechanism_results: List[Dict[str, float]],
     jobs: List[Job],
-    sensitivity_results: Optional[List[Dict]] = None,
+    fcfs_metrics: SchedulerMetrics,
+    sjf_metrics: SchedulerMetrics,
+    smart_metrics: SchedulerMetrics,
+    threshold_history: Optional[List[tuple]] = None,
 ):
-    """Generate the complete visualization suite."""
-    print("\nGenerating plots...")
-    plot_completion_time_comparison(fcfs_metrics, smart_metrics)
-    plot_utilization_comparison(fcfs_metrics, smart_metrics)
+    plot_completion_time_comparison(repeated_results)
+    plot_waiting_time_comparison(repeated_results)
+    plot_utilization_comparison(repeated_results)
+    plot_fairness_comparison(repeated_results)
     plot_speedup_distribution(jobs)
-    plot_fairness_comparison(fcfs_metrics, smart_metrics)
-    plot_per_type_breakdown(fcfs_metrics, smart_metrics)
-    if sensitivity_results:
-        plot_sensitivity_alpha(sensitivity_results)
-    print("All plots saved to ./plots/")
+    plot_per_type_breakdown(fcfs_metrics, sjf_metrics, smart_metrics)
+    plot_improvement_vs_preprocessing_fraction(mechanism_results)
+    plot_threshold_evolution(threshold_history or [])

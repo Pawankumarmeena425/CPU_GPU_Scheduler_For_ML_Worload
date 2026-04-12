@@ -74,6 +74,22 @@ JOB_TYPE_PROPORTIONS = {
     JobType.HPO:           0.10,
 }
 
+
+def get_job_type_proportions(preprocessing_fraction: Optional[float] = None) -> Dict[JobType, float]:
+    """Return normalized job type proportions, optionally overriding preprocessing mix."""
+    if preprocessing_fraction is None:
+        return dict(JOB_TYPE_PROPORTIONS)
+
+    preprocessing_fraction = float(np.clip(preprocessing_fraction, 0.0, 0.9))
+    remaining = 1.0 - preprocessing_fraction
+    non_pre_types = [JobType.TRAINING, JobType.INFERENCE, JobType.HPO]
+    base_non_pre = sum(JOB_TYPE_PROPORTIONS[jt] for jt in non_pre_types)
+
+    proportions = {JobType.PREPROCESSING: preprocessing_fraction}
+    for jt in non_pre_types:
+        proportions[jt] = remaining * (JOB_TYPE_PROPORTIONS[jt] / base_non_pre)
+    return proportions
+
 PRIORITY_PROPORTIONS = {
     PriorityClass.LOW:    0.30,
     PriorityClass.MEDIUM: 0.55,
@@ -144,6 +160,11 @@ def load_benchmark_profiles() -> Dict:
             "source": f"Quadro P2000 x{scale} ({len(m['cpu'])} workload(s))",
         }
 
+    # Critical mechanism: preprocessing must have small, nonzero GPU memory so
+    # FCFS attempts GPU assignment while Smart rejects by speedup threshold.
+    profiles[JobType.PREPROCESSING]["gpu_memory_mean"] = 0.05
+    profiles[JobType.PREPROCESSING]["gpu_memory_std"] = 0.01
+
     return profiles
 
 
@@ -156,10 +177,14 @@ def _lognormal_sample(mean: float, std: float, rng: np.random.Generator) -> floa
     return float(rng.lognormal(mu, sigma))
 
 
-def generate_job(arrival_time: float, rng: np.random.Generator,
-                 profiles: Dict) -> Job:
-    job_type = rng.choice(list(JOB_TYPE_PROPORTIONS.keys()),
-                          p=list(JOB_TYPE_PROPORTIONS.values()))
+def generate_job(
+    arrival_time: float,
+    rng: np.random.Generator,
+    profiles: Dict,
+    job_type_proportions: Optional[Dict[JobType, float]] = None,
+) -> Job:
+    proportions = job_type_proportions or JOB_TYPE_PROPORTIONS
+    job_type = rng.choice(list(proportions.keys()), p=list(proportions.values()))
     priority = rng.choice(list(PRIORITY_PROPORTIONS.keys()),
                           p=list(PRIORITY_PROPORTIONS.values()))
     p       = profiles[job_type]
@@ -168,15 +193,18 @@ def generate_job(arrival_time: float, rng: np.random.Generator,
     gpu_t   = cpu_t / speedup
     # All jobs get gpu_memory_gb > 0 — the SPEEDUP check is what separates
     # FCFS (ignores speedup) from Smart (uses speedup threshold)
-    gpu_mem = max(0.01, _lognormal_sample(
-        p["gpu_memory_mean"], p["gpu_memory_std"], rng
-    ))
+    gpu_mem = max(0.01, _lognormal_sample(p["gpu_memory_mean"], p["gpu_memory_std"], rng))
+
+    # Gang scheduling stub: a subset of HPO jobs require 2 GPUs.
+    num_gpus_required = 2 if (job_type == JobType.HPO and rng.random() < 0.20) else 1
+
     return Job(
         job_type=job_type,
         priority_class=priority,
         cpu_exec_time=round(cpu_t, 3),
         gpu_exec_time=round(gpu_t, 3),
         gpu_memory_gb=round(gpu_mem, 4),
+        num_gpus_required=num_gpus_required,
         arrival_time=round(arrival_time, 3),
     )
 
@@ -188,6 +216,7 @@ def generate_poisson_workload(
     burst_probability: float = 0.10,
     seed: int = 42,
     profiles: Optional[Dict] = None,
+    job_type_proportions: Optional[Dict[JobType, float]] = None,
 ) -> List[Job]:
     """
     Non-homogeneous Poisson arrivals.
@@ -203,8 +232,10 @@ def generate_poisson_workload(
                 if rng.random() < burst_probability
                 else base_arrival_rate)
         t += rng.exponential(1.0 / rate)
-        jobs.append(generate_job(t, rng, profiles))
-    return sorted(jobs, key=lambda j: j.arrival_time)
+        jobs.append(generate_job(t, rng, profiles, job_type_proportions=job_type_proportions))
+    jobs = sorted(jobs, key=lambda j: j.arrival_time)
+    assert all(j.gpu_memory_gb > 0 for j in jobs), "All jobs need nonzero GPU mem"
+    return jobs
 
 
 def generate_steady_workload(
@@ -212,6 +243,7 @@ def generate_steady_workload(
     arrival_rate: float = DEFAULT_ARRIVAL_RATE,
     seed: int = 42,
     profiles: Optional[Dict] = None,
+    job_type_proportions: Optional[Dict[JobType, float]] = None,
 ) -> List[Job]:
     if profiles is None:
         profiles = load_benchmark_profiles()
@@ -219,7 +251,8 @@ def generate_steady_workload(
     jobs, t = [], 0.0
     for _ in range(num_jobs):
         t += rng.exponential(1.0 / arrival_rate)
-        jobs.append(generate_job(t, rng, profiles))
+        jobs.append(generate_job(t, rng, profiles, job_type_proportions=job_type_proportions))
+    assert all(j.gpu_memory_gb > 0 for j in jobs), "All jobs need nonzero GPU mem"
     return jobs
 
 

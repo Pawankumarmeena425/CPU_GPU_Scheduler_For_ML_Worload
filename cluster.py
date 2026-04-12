@@ -90,39 +90,79 @@ class Cluster:
             return False
         return job.gpu_memory_gb <= GPU_MEMORY_PER_SLOT_GB
 
-    def _allocate_gpu_memory(self, job: Job) -> Optional[int]:
+    def available_gpu_slots(self) -> int:
+        """Number of currently idle GPU slots."""
+        return self.num_gpus - self.gpu_pool.count
+
+    def can_fit_on_gpu_multi(self, job: Job) -> bool:
+        """Check memory and slot feasibility for gang-style GPU requests."""
+        if not self.can_fit_on_gpu(job):
+            return False
+        required = max(1, getattr(job, "num_gpus_required", 1))
+        if required > self.num_gpus:
+            return False
+        fit_count = sum(1 for mem in self.gpu_memory.values() if mem >= job.gpu_memory_gb)
+        return fit_count >= required
+
+    def _allocate_gpu_memory(self, job: Job) -> Optional[List[int]]:
         """
         Find a free GPU slot with enough memory and allocate it.
         Returns slot_id or None if no suitable slot available.
         """
+        required = max(1, getattr(job, "num_gpus_required", 1))
+        allocated: List[int] = []
         for slot_id, available_mem in self.gpu_memory.items():
             if available_mem >= job.gpu_memory_gb:
                 self.gpu_memory[slot_id] -= job.gpu_memory_gb
-                return slot_id
+                allocated.append(slot_id)
+                if len(allocated) == required:
+                    return allocated
+
+        # Roll back partial allocations.
+        for slot_id in allocated:
+            self.gpu_memory[slot_id] += job.gpu_memory_gb
         return None
 
-    def _release_gpu_memory(self, slot_id: int, job: Job):
-        self.gpu_memory[slot_id] += job.gpu_memory_gb
+    def _release_gpu_memory(self, slot_ids: List[int], job: Job):
+        for slot_id in slot_ids:
+            self.gpu_memory[slot_id] += job.gpu_memory_gb
 
     def run_on_gpu(self, job: Job):
         """SimPy process: request GPU, execute job, release GPU."""
-        with self.gpu_pool.request() as req:
-            yield req
-            slot_id = self._allocate_gpu_memory(job)
-            if slot_id is None:
-                # Memory not available despite slot — fall back to CPU
-                # (This handles edge cases in simulation)
+        required = max(1, getattr(job, "num_gpus_required", 1))
+        reqs = [self.gpu_pool.request() for _ in range(required)]
+        try:
+            for req in reqs:
+                yield req
+
+            slot_ids = self._allocate_gpu_memory(job)
+            if slot_ids is None:
+                # Memory not available despite slots — fall back to CPU.
                 yield from self._execute_on_cpu(job)
                 return
 
-            job.start_time = self.env.now
+            if job.start_time is None:
+                job.start_time = self.env.now
             job.assigned_to = "gpu"
-            yield self.env.timeout(job.gpu_exec_time)
-            job.finish_time = self.env.now
+            exec_time = job.remaining_time if job.remaining_time is not None else job.gpu_exec_time
+            started_at = self.env.now
 
-            self._release_gpu_memory(slot_id, job)
-            self.stats.total_gpu_busy_time += job.gpu_exec_time
-            self.completed_jobs.append(job)
+            try:
+                yield self.env.timeout(exec_time)
+                elapsed = self.env.now - started_at
+                job.remaining_time = None
+                job.finish_time = self.env.now
+                self.stats.total_gpu_busy_time += elapsed * required
+                self.completed_jobs.append(job)
+            except simpy.Interrupt:
+                elapsed = self.env.now - started_at
+                job.remaining_time = max(0.0, exec_time - elapsed)
+                self.stats.total_gpu_busy_time += elapsed * required
+            finally:
+                self._release_gpu_memory(slot_ids, job)
+        finally:
+            for req in reqs:
+                self.gpu_pool.release(req)
 
     def run_on_cpu(self, job: Job):
         """SimPy process: request CPU, execute job, release CPU."""

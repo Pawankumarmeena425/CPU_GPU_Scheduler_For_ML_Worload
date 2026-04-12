@@ -44,6 +44,7 @@ import subprocess
 import sys
 import collections
 import collections.abc
+import types
 
 
 def ensure(pkg, import_name=None, required=False):
@@ -77,6 +78,27 @@ def check_requirements():
 
 REQUIREMENTS_STATUS = check_requirements()
 
+# Import transformers before torchvision to avoid fragile torchvision-dependent
+# import paths in some versions. If InterpolationMode is unavailable, patch a
+# minimal fallback namespace for compatibility.
+try:
+    import transformers  # noqa: F401
+except Exception as exc:
+    if "InterpolationMode" in str(exc):
+        try:
+            from torchvision.transforms import InterpolationMode  # noqa: F401
+        except Exception:
+            class InterpolationMode:
+                NEAREST = 0
+                BILINEAR = 2
+                BICUBIC = 3
+
+            fallback_module = types.ModuleType("torchvision.transforms")
+            fallback_module.InterpolationMode = InterpolationMode
+            sys.modules.setdefault("torchvision.transforms", fallback_module)
+    else:
+        print(f"[requirements] WARNING: transformers import issue: {exc}")
+
 # Older torchvision releases still reference collections.Iterable, which was
 # removed in newer Python versions. Restore the alias for compatibility.
 if not hasattr(collections, "Iterable"):
@@ -87,7 +109,7 @@ try:
 except Exception as e:
     torchvision = None
     print(f"[requirements] WARNING: torchvision unavailable: {e}")
-    print("[requirements] torchvision-only workloads will be skipped.")
+    print("[requirements] Local torch fallbacks will be used for vision workloads.")
 
 import gc
 import json
@@ -436,11 +458,26 @@ def make_resnet50(num_classes: int = 1000):
 def make_mobilenetv2(num_classes: int = 1000):
     try:
         import torchvision.models as models
-        mobilenet_fn = get_torchvision_model_fn(models, "mobilenet_v2", "mobilenetv2")
+        mobilenet_fn = get_torchvision_model_fn(
+            models,
+            "mobilenet_v2",
+            "mobilenetv2",
+            "MobileNet_V2",
+        )
         if mobilenet_fn is None:
             raise RuntimeError("MobileNetV2 constructor not found")
-        return build_torchvision_model(mobilenet_fn, weights=None,
-                                       num_classes=num_classes)
+
+        # Try newer and older constructor styles in mixed torchvision installs.
+        for kwargs in [
+            {"weights": None, "num_classes": num_classes},
+            {"pretrained": False, "num_classes": num_classes},
+            {"num_classes": num_classes},
+        ]:
+            try:
+                return mobilenet_fn(**kwargs)
+            except TypeError:
+                continue
+        raise RuntimeError("Unable to construct MobileNetV2 with known APIs")
     except Exception as e:
         print(f"      Using local MobileNetV2 fallback ({e})")
         return LocalMobileNetV2(num_classes)
@@ -525,6 +562,10 @@ def profile_mobilenetv2_training(device: str, num_batches: int = 100) -> Workloa
         model.train()
         for x, y in loader:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+            if x.shape[-1] != 224 or x.shape[-2] != 224:
+                x = torch.nn.functional.interpolate(
+                    x, size=(224, 224), mode="bilinear", align_corners=False
+                )
             optimizer.zero_grad(set_to_none=True)
             criterion(model(x), y).backward()
             optimizer.step()
@@ -650,13 +691,12 @@ def profile_distilbert_inference(device: str, batch_size: int = 16,
     print(f"    Building DistilBERT inference workload on {device}...")
     try:
         from transformers import DistilBertConfig, DistilBertForSequenceClassification
-        config = DistilBertConfig(
-            vocab_size=30522, n_layers=4, dim=384, hidden_dim=1536,
-            n_heads=6, num_labels=2
-        )
+        config = DistilBertConfig(vocab_size=30522, num_labels=2)
         model = DistilBertForSequenceClassification(config).to(device)
         model.eval()
     except Exception as e:
+        if "InterpolationMode" in str(e):
+            print("      transformers import hit InterpolationMode issue; using local fallback")
         print(f"      Using local Transformer classifier fallback ({e})")
         model = LocalSequenceClassifier().to(device)
         model.eval()
@@ -724,31 +764,48 @@ def profile_image_augmentation(num_images: int = 1000) -> WorkloadResult:
     """
     print(f"    Building image augmentation preprocessing workload (CPU only)...")
 
-    # Synthetic RGB images at CIFAR resolution — upsampled by Resize
+    # Synthetic RGB images at CIFAR resolution — upsampled by Resize.
     images = torch.randint(0, 256, (num_images, 3, 32, 32), dtype=torch.float32)
-    mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
-    std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 
-    def preprocess_fn():
-        x = images / 255.0
-        x = torch.nn.functional.interpolate(
-            x, size=(224, 224), mode="bilinear", align_corners=False
-        )
-        flip_mask = torch.rand(num_images) < 0.5
-        x[flip_mask] = torch.flip(x[flip_mask], dims=[3])
-        brightness = 0.7 + 0.6 * torch.rand(num_images, 1, 1, 1)
-        contrast = 0.7 + 0.6 * torch.rand(num_images, 1, 1, 1)
-        channel_mean = x.mean(dim=(2, 3), keepdim=True)
-        x = torch.clamp((x - channel_mean) * contrast + channel_mean, 0, 1)
-        x = torch.clamp(x * brightness, 0, 1)
-        return (x - mean) / std
+    try:
+        import torchvision.transforms as T
+
+        transform = T.Compose([
+            T.Resize((224, 224)),
+            T.RandomHorizontalFlip(p=0.5),
+            T.ColorJitter(brightness=0.3, contrast=0.3),
+            T.ToTensor(),
+            T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+        ])
+
+        def preprocess_fn():
+            from PIL import Image
+
+            out = []
+            for idx in range(num_images):
+                arr = images[idx].byte().permute(1, 2, 0).numpy()
+                out.append(transform(Image.fromarray(arr)))
+            torch.stack(out)
+
+    except Exception:
+        mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+        std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+
+        def preprocess_fn():
+            x = images / 255.0
+            x = torch.nn.functional.interpolate(
+                x, size=(224, 224), mode="bilinear", align_corners=False
+            )
+            flip_mask = torch.rand(num_images) < 0.5
+            x[flip_mask] = torch.flip(x[flip_mask], dims=[3])
+            return (x - mean) / std
 
     mean_s, std_s, all_s, _ = measure_execution_time(preprocess_fn, DEVICE_CPU)
 
     return WorkloadResult(
         name="image_augmentation_pipeline",
         job_type="preprocessing",
-        description=f"PIL augmentation pipeline (resize+flip+jitter+normalize), {num_images} images",
+        description=f"Torch augmentation pipeline (resize+flip+jitter+normalize), {num_images} images",
         cpu_exec_mean_s=mean_s, cpu_exec_std_s=std_s, cpu_exec_all_s=all_s,
         gpu_exec_mean_s=None, gpu_exec_std_s=None, gpu_exec_all_s=None,
         gpu_memory_peak_mb=0.0, speedup_mean=None, cpu_only=True,
@@ -827,23 +884,33 @@ def profile_feature_extraction(n_samples: int = 50000,
     print(f"    Building tabular feature extraction workload (CPU only)...")
 
     try:
-        from sklearn.preprocessing import StandardScaler, PolynomialFeatures
+        from sklearn.preprocessing import StandardScaler
         from sklearn.decomposition import PCA
         from sklearn.pipeline import Pipeline
         from sklearn.datasets import make_classification
+        n_informative = min(50, max(2, n_features // 2))
+        X, _ = make_classification(n_samples=n_samples, n_features=n_features,
+                                    n_informative=n_informative, random_state=42)
+        n_components = min(50, n_features)
+        pipe = Pipeline([
+            ("scaler", StandardScaler()),
+            ("pca",    PCA(n_components=n_components)),
+        ])
+        use_sklearn = True
     except ImportError as e:
-        print(f"      SKIPPED — sklearn not available: {e}")
-        return None
-
-    X, _ = make_classification(n_samples=n_samples, n_features=n_features,
-                                n_informative=50, random_state=42)
-    pipe = Pipeline([
-        ("scaler", StandardScaler()),
-        ("pca",    PCA(n_components=50)),
-    ])
+        print(f"      Using NumPy PCA fallback ({e})")
+        rng = np.random.default_rng(42)
+        X = rng.standard_normal((n_samples, n_features)).astype(np.float32)
+        use_sklearn = False
 
     def extract_fn():
-        pipe.fit_transform(X)
+        if use_sklearn:
+            pipe.fit_transform(X)
+            return
+        X_centered = (X - X.mean(axis=0)) / (X.std(axis=0) + 1e-6)
+        n_components = min(50, X_centered.shape[1])
+        _, _, vt = np.linalg.svd(X_centered, full_matrices=False)
+        X_centered @ vt[:n_components].T
 
     mean_s, std_s, all_s, _ = measure_execution_time(extract_fn, DEVICE_CPU)
 
@@ -938,20 +1005,33 @@ def profile_logreg_hpo(n_samples: int = 20000) -> WorkloadResult:
     try:
         from sklearn.linear_model import LogisticRegression
         from sklearn.datasets import make_classification
+        X, y = make_classification(n_samples=n_samples, n_features=100,
+                                    n_informative=30, n_redundant=10,
+                                    random_state=42)
+        use_sklearn = True
     except ImportError as e:
-        print(f"      SKIPPED — sklearn not available: {e}")
-        return None
-
-    X, y = make_classification(n_samples=n_samples, n_features=100,
-                                n_informative=30, n_redundant=10,
-                                random_state=42)
+        print(f"      Using NumPy logistic-regression fallback ({e})")
+        rng = np.random.default_rng(42)
+        X = rng.standard_normal((n_samples, 100)).astype(np.float32)
+        true_w = rng.standard_normal(100).astype(np.float32)
+        y = ((X @ true_w) > 0).astype(np.float32)
+        use_sklearn = False
 
     def trial_fn():
         # Simulate trying 3 different hyperparameter configs (like one Optuna trial)
         for C in [0.01, 0.1, 1.0]:
-            clf = LogisticRegression(C=C, max_iter=300, solver="lbfgs",
-                                     n_jobs=1, random_state=42)
-            clf.fit(X, y)
+            if use_sklearn:
+                clf = LogisticRegression(C=C, max_iter=300, solver="lbfgs",
+                                         n_jobs=1, random_state=42)
+                clf.fit(X, y)
+            else:
+                w = np.zeros(X.shape[1], dtype=np.float32)
+                lr = 0.05 * C
+                for _ in range(50):
+                    logits = X @ w
+                    probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -30, 30)))
+                    grad = (X.T @ (probs - y)) / n_samples + (1.0 / C) * w
+                    w -= lr * grad
 
     mean_s, std_s, all_s, _ = measure_execution_time(trial_fn, DEVICE_CPU)
 

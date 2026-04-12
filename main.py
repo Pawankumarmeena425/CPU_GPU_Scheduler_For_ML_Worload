@@ -1,105 +1,154 @@
 """
-main.py — Entry point for the Intelligent GPU/CPU Scheduler project.
-
-Pipeline:
-  1. Check if benchmark_results.json exists (from profiler.py)
-  2. If not, warn and use fallback estimates
-  3. Load workload profiles from real measurements
-  4. Run FCFS and Smart schedulers on identical workloads
-  5. Run sensitivity analysis
-  6. Generate all comparison plots
-  7. Print final report
-
-Usage:
-    python profiler.py   <-- run this FIRST (20-40 min, one time only)
-    python main.py       <-- run this for results
+main.py — End-to-end execution for scheduler experiments and plotting.
 """
 
 from pathlib import Path
+
+from evaluate import run_repeated_experiment, vary_preprocessing_fraction
+from job import JobType
+from plots import generate_all_plots
+from simulator import run_comparative_experiment, run_simulation
 from workload_gen import (
     DEFAULT_ARRIVAL_RATE,
     generate_poisson_workload,
     load_benchmark_profiles,
     print_profile_summary,
 )
-from simulator import run_comparative_experiment
-from plots import generate_all_plots
-from evaluate import sensitivity_analysis_alpha
-from job import JobType
 
 
-def check_profiler():
-    if not Path("benchmark_results.json").exists():
-        print("\n" + "!" * 60)
-        print("  WARNING: benchmark_results.json not found.")
-        print("  Using fallback estimates instead of real measurements.")
-        print("  For full marks, run:  python profiler.py  first.")
-        print("!" * 60 + "\n")
-        return False
-    return True
+def check_profiler_data() -> bool:
+    return Path("benchmark_results.json").exists()
+
+
+def _print_improvements(fcfs, sjf, smart):
+    fcfs_completion = fcfs.avg_weighted_completion
+    sjf_completion = sjf.avg_weighted_completion
+    smart_completion = smart.avg_weighted_completion
+
+    if fcfs_completion > 0:
+        sjf_vs_fcfs = (fcfs_completion - sjf_completion) / fcfs_completion * 100
+        smart_vs_fcfs = (fcfs_completion - smart_completion) / fcfs_completion * 100
+        print(f"SJF vs FCFS completion improvement   : {sjf_vs_fcfs:.2f}%")
+        print(f"Smart vs FCFS completion improvement : {smart_vs_fcfs:.2f}%")
+
+    if sjf_completion > 0:
+        smart_vs_sjf = (sjf_completion - smart_completion) / sjf_completion * 100
+        print(f"Smart vs SJF completion improvement  : {smart_vs_sjf:.2f}%")
+
+
+def _print_summary_table(fcfs, sjf, smart):
+    print("\nSummary Table (single-seed run)")
+    print("=" * 102)
+    print(
+        f"{'Metric':<34} {'FCFS':>20} {'SJF':>20} {'Smart':>20}"
+    )
+    print("-" * 102)
+
+    rows = [
+        ("Avg weighted completion (s)", fcfs.avg_weighted_completion, sjf.avg_weighted_completion, smart.avg_weighted_completion),
+        ("Avg turnaround (s)", fcfs.avg_turnaround_time, sjf.avg_turnaround_time, smart.avg_turnaround_time),
+        ("Avg waiting (s)", fcfs.avg_waiting_time, sjf.avg_waiting_time, smart.avg_waiting_time),
+        ("GPU utilization (%)", fcfs.gpu_utilization * 100, sjf.gpu_utilization * 100, smart.gpu_utilization * 100),
+        ("CPU utilization (%)", fcfs.cpu_utilization * 100, sjf.cpu_utilization * 100, smart.cpu_utilization * 100),
+        ("Jain fairness", fcfs.jains_fairness_index, sjf.jains_fairness_index, smart.jains_fairness_index),
+        ("GPU assignment rate (%)", fcfs.gpu_assignment_rate * 100, sjf.gpu_assignment_rate * 100, smart.gpu_assignment_rate * 100),
+    ]
+
+    for metric, v1, v2, v3 in rows:
+        print(f"{metric:<34} {v1:>20.3f} {v2:>20.3f} {v3:>20.3f}")
+
+    print("=" * 102)
 
 
 def main():
-    print("=" * 60)
-    print("  Intelligent GPU/CPU Scheduler — Full Evaluation")
-    print("=" * 60)
+    print("=" * 68)
+    print("Intelligent GPU/CPU Scheduler — Full Evaluation")
+    print("=" * 68)
 
-    has_real_data = check_profiler()
+    has_profile_data = check_profiler_data()
+    if not has_profile_data:
+        print("WARNING: benchmark_results.json not found; fallback profiles will be used.")
 
-    print("\n[1/4] Loading workload profiles...")
+    print("\n[1/6] Loading workload profiles")
     profiles = load_benchmark_profiles()
     print_profile_summary()
 
-    NUM_JOBS = 300
-    NUM_GPUS = 4
-    NUM_CPUS = 16
-    SEED     = 42
+    num_jobs = 300
+    num_gpus = 4
+    num_cpus = 16
+    seed = 42
 
-    print(f"\n[2/4] Generating bursty workload ({NUM_JOBS} jobs)...")
-    bursty_jobs = generate_poisson_workload(
-        NUM_JOBS,
+    print("\n[2/6] Generating workload")
+    jobs = generate_poisson_workload(
+        num_jobs=num_jobs,
         base_arrival_rate=DEFAULT_ARRIVAL_RATE,
-        seed=SEED,
+        seed=seed,
         profiles=profiles,
     )
-    print(f"      Generated {len(bursty_jobs)} jobs")
     for jt in JobType:
-        count = sum(1 for j in bursty_jobs if j.job_type == jt)
-        print(f"      {jt.value:<15}: {count} jobs ({count/NUM_JOBS*100:.1f}%)")
+        count = sum(1 for j in jobs if j.job_type == jt)
+        print(f"{jt.value:<15}: {count:>4} jobs ({100.0 * count / len(jobs):.1f}%)")
 
-    print("\n[3/4] Running scheduler comparison...")
-    fcfs_m, smart_m = run_comparative_experiment(
-        bursty_jobs, num_gpus=NUM_GPUS, num_cpus=NUM_CPUS
+    print("\n[3/6] Running FCFS, SJF, Smart on identical jobs")
+    fcfs_m, sjf_m, smart_m = run_comparative_experiment(
+        jobs,
+        num_gpus=num_gpus,
+        num_cpus=num_cpus,
+        alpha_0=2.0,
+        kappa=1.5,
     )
 
     print(fcfs_m.summary())
+    print(sjf_m.summary())
     print(smart_m.summary())
+    _print_improvements(fcfs_m, sjf_m, smart_m)
 
-    print("\n  KEY RESULTS:")
-    if fcfs_m.avg_weighted_completion > 0:
-        ct_imp = ((fcfs_m.avg_weighted_completion - smart_m.avg_weighted_completion)
-                  / fcfs_m.avg_weighted_completion * 100)
-        print(f"  Completion time improvement : {ct_imp:.1f}%  (target: 15-25%)")
-    if fcfs_m.gpu_utilization > 0:
-        gpu_imp = ((smart_m.gpu_utilization - fcfs_m.gpu_utilization)
-                   / fcfs_m.gpu_utilization * 100)
-        print(f"  GPU utilization change      : {gpu_imp:+.1f}%")
-    j_delta = smart_m.jains_fairness_index - fcfs_m.jains_fairness_index
-    print(f"  Jain's fairness improvement : {j_delta:+.4f}  (positive = fairer)")
-    if fcfs_m.avg_waiting_time > 0:
-        wt_imp = ((fcfs_m.avg_waiting_time - smart_m.avg_waiting_time)
-                  / fcfs_m.avg_waiting_time * 100)
-        print(f"  Queue wait time improvement : {wt_imp:.1f}%")
+    print("\n[4/6] Running 10-seed statistical evaluation")
+    repeated = run_repeated_experiment(
+        workload_type="bursty",
+        num_jobs=num_jobs,
+        num_gpus=num_gpus,
+        num_cpus=num_cpus,
+        seeds=list(range(10)),
+    )
+    for key in ["fcfs", "sjf", "smart"]:
+        r = repeated[key]
+        print(
+            f"{r['scheduler']}: completion={r['avg_weighted_completion_mean']:.1f} +/- {r['avg_weighted_completion_std']:.1f}, "
+            f"JFI={r['jains_fairness_index_mean']:.3f} +/- {r['jains_fairness_index_std']:.3f}"
+        )
 
-    print("\n[4/4] Running sensitivity analysis on alpha_0...")
-    sensitivity_results = sensitivity_analysis_alpha(seeds=[42, 43, 44])
+    print("\n[5/6] Running preprocessing-fraction mechanism validation")
+    mechanism = vary_preprocessing_fraction(
+        preprocessing_fractions=[0.10, 0.20, 0.30, 0.40, 0.50],
+        num_jobs=num_jobs,
+        num_gpus=num_gpus,
+        num_cpus=num_cpus,
+        seeds=list(range(10)),
+    )
 
-    generate_all_plots(fcfs_m, smart_m, bursty_jobs, sensitivity_results)
+    # Run once with trace to visualize dynamic threshold alpha(t).
+    _, _, trace = run_simulation(
+        jobs,
+        num_gpus=num_gpus,
+        num_cpus=num_cpus,
+        scheduler_type="smart",
+        return_trace=True,
+    )
 
-    src = ("REAL hardware measurements (Quadro P2000)"
-           if has_real_data else "fallback estimates (run profiler.py for real data)")
-    print(f"\n  Data source: {src}")
-    print("\n✓ Done. Check ./plots/ for all figures.")
+    print("\n[6/6] Generating plots")
+    generate_all_plots(
+        repeated_results=repeated,
+        mechanism_results=mechanism,
+        jobs=jobs,
+        fcfs_metrics=fcfs_m,
+        sjf_metrics=sjf_m,
+        smart_metrics=smart_m,
+        threshold_history=trace.get("threshold_history", []),
+    )
+
+    _print_summary_table(fcfs_m, sjf_m, smart_m)
+    print("\nCompleted. Plots saved to plots/.")
 
 
 if __name__ == "__main__":

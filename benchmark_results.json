@@ -17,92 +17,190 @@
       "name": "resnet18_training",
       "job_type": "training",
       "description": "ResNet-18, CIFAR-10 scale, batch=64, 100 batches/run",
-      "cpu_exec_mean_s": 56.5649894349277,
-      "cpu_exec_std_s": 0.13784676871222704,
+      "cpu_exec_mean_s": 58.25054777525365,
+      "cpu_exec_std_s": 0.08188096441317756,
       "cpu_exec_all_s": [
-        56.40020075486973,
-        56.66876900708303,
-        56.712842725683004,
-        56.646969891153276,
-        56.39616479584947
+        58.13568407529965,
+        58.2631630259566,
+        58.30221718503162,
+        58.185779535677284,
+        58.36589505430311
       ],
-      "gpu_exec_mean_s": 11.533023462165147,
-      "gpu_exec_std_s": 0.047095490211743724,
+      "gpu_exec_mean_s": 11.5422115736641,
+      "gpu_exec_std_s": 0.05025152586338898,
       "gpu_exec_all_s": [
-        11.466090333182365,
-        11.499875247944146,
-        11.534106575883925,
-        11.565064337104559,
-        11.59998081671074
+        11.47130854986608,
+        11.507164356764406,
+        11.54072609031573,
+        11.578650705982,
+        11.61320816539228
       ],
-      "gpu_memory_peak_mb": 458.2412109375,
-      "speedup_mean": 4.9046,
+      "gpu_memory_peak_mb": 458.7412109375,
+      "speedup_mean": 5.0467,
+      "cpu_only": false
+    },
+    "mobilenetv2_training": {
+      "name": "mobilenetv2_training",
+      "job_type": "training",
+      "description": "MobileNetV2, CIFAR-10 scale, batch=64, 100 batches/run",
+      "cpu_exec_mean_s": 15.08844350334257,
+      "cpu_exec_std_s": 0.3173404903631474,
+      "cpu_exec_all_s": [
+        14.76128238113597,
+        14.742802689783275,
+        15.50347230490297,
+        15.4064736161381,
+        15.028186524752527
+      ],
+      "gpu_exec_mean_s": 3.124736455548555,
+      "gpu_exec_std_s": 0.2414312023618881,
+      "gpu_exec_all_s": [
+        3.2151832249946892,
+        3.5442448309622705,
+        3.0715288622304797,
+        2.8880855632014573,
+        2.9046397963538766
+      ],
+      "gpu_memory_peak_mb": 142.03759765625,
+      "speedup_mean": 4.8287,
       "cpu_only": false
     },
     "lstm_lm_training": {
       "name": "lstm_lm_training",
       "job_type": "training",
       "description": "2-layer LSTM LM, hidden=512, seq=128, batch=32, 80 batches/run",
-      "cpu_exec_mean_s": 43.471527312882245,
-      "cpu_exec_std_s": 0.10813912997504448,
+      "cpu_exec_mean_s": 45.18095007659868,
+      "cpu_exec_std_s": 0.6640145321032395,
       "cpu_exec_all_s": [
-        43.56822823174298,
-        43.373560696840286,
-        43.52413689997047,
-        43.57896428089589,
-        43.3127464549616
+        46.35573682002723,
+        45.43577391374856,
+        44.84779243636876,
+        44.78670229855925,
+        44.478744914289564
       ],
-      "gpu_exec_mean_s": 10.905537838954478,
-      "gpu_exec_std_s": 0.05889522105240785,
+      "gpu_exec_mean_s": 10.905699164047837,
+      "gpu_exec_std_s": 0.0691231125941842,
       "gpu_exec_all_s": [
-        10.804871950764209,
-        10.87815388198942,
-        10.92330762417987,
-        10.955059946980327,
-        10.966295790858567
+        10.796866768971086,
+        10.851580088026822,
+        10.947248867247254,
+        10.969647077843547,
+        10.963153018150479
       ],
-      "gpu_memory_peak_mb": 881.1796875,
-      "speedup_mean": 3.9862,
+      "gpu_memory_peak_mb": 880.2890625,
+      "speedup_mean": 4.1429,
       "cpu_only": false
     },
     "resnet50_inference": {
       "name": "resnet50_inference",
       "job_type": "inference",
       "description": "ResNet-50, ImageNet resolution (224\u00d7224), batch=64",
-      "cpu_exec_mean_s": 2.5092549060471354,
-      "cpu_exec_std_s": 0.0025947787770920806,
+      "cpu_exec_mean_s": 2.963647053856403,
+      "cpu_exec_std_s": 0.031453463882120544,
       "cpu_exec_all_s": [
-        2.5068419030867517,
-        2.5114158811047673,
-        2.5117248850874603,
-        2.510848849080503,
-        2.5054430118761957
+        2.9907204303890467,
+        2.918949466198683,
+        2.9676220128312707,
+        2.9380154898390174,
+        3.0029278700239956
       ],
-      "gpu_exec_mean_s": 0.3210436088964343,
-      "gpu_exec_std_s": 0.0011399154759998932,
+      "gpu_exec_mean_s": 0.3211094528436661,
+      "gpu_exec_std_s": 0.0012032126040088624,
       "gpu_exec_all_s": [
-        0.3188311322592199,
-        0.32132070325315,
-        0.32130598183721304,
-        0.32171146804466844,
-        0.3220487590879202
+        0.3194993706420064,
+        0.32041667960584164,
+        0.3214036850258708,
+        0.32109827268868685,
+        0.3231292562559247
       ],
-      "gpu_memory_peak_mb": 789.35302734375,
-      "speedup_mean": 7.8159,
+      "gpu_memory_peak_mb": 985.35302734375,
+      "speedup_mean": 9.2294,
       "cpu_only": false
+    },
+    "mobilenetv2_inference": {
+      "name": "mobilenetv2_inference",
+      "job_type": "inference",
+      "description": "MobileNetV2, ImageNet resolution (224\u00d7224), batch=128",
+      "cpu_exec_mean_s": 2.334121899399906,
+      "cpu_exec_std_s": 0.02766837447425033,
+      "cpu_exec_all_s": [
+        2.3048414369113743,
+        2.3469974976032972,
+        2.3468711879104376,
+        2.3722494272515178,
+        2.299649947322905
+      ],
+      "gpu_exec_mean_s": 0.2281867414712906,
+      "gpu_exec_std_s": 0.0007681659759941802,
+      "gpu_exec_all_s": [
+        0.22867968399077654,
+        0.22767184861004353,
+        0.22935921279713511,
+        0.2280618972145021,
+        0.22716106474399567
+      ],
+      "gpu_memory_peak_mb": 1378.20263671875,
+      "speedup_mean": 10.229,
+      "cpu_only": false
+    },
+    "distilbert_inference": {
+      "name": "distilbert_inference",
+      "job_type": "inference",
+      "description": "DistilBERT-base seq classification, batch=16, seq_len=128",
+      "cpu_exec_mean_s": 0.3357909430749714,
+      "cpu_exec_std_s": 0.011658585042822727,
+      "cpu_exec_all_s": [
+        0.3297058898024261,
+        0.35905323131009936,
+        0.32910220604389906,
+        0.3314707074314356,
+        0.3296226807869971
+      ],
+      "gpu_exec_mean_s": 0.11003314778208732,
+      "gpu_exec_std_s": 8.129036570247483e-05,
+      "gpu_exec_all_s": [
+        0.11010100459679961,
+        0.11005316488444805,
+        0.10992107260972261,
+        0.10995812295004725,
+        0.1101323738694191
+      ],
+      "gpu_memory_peak_mb": 339.40380859375,
+      "speedup_mean": 3.0517,
+      "cpu_only": false
+    },
+    "image_augmentation_pipeline": {
+      "name": "image_augmentation_pipeline",
+      "job_type": "preprocessing",
+      "description": "Torch augmentation pipeline (resize+flip+jitter+normalize), 1000 images",
+      "cpu_exec_mean_s": 0.96021982813254,
+      "cpu_exec_std_s": 0.009598329957157687,
+      "cpu_exec_all_s": [
+        0.9627216761000454,
+        0.9742192686535418,
+        0.9461838169954717,
+        0.9535859068855643,
+        0.9643884720280766
+      ],
+      "gpu_exec_mean_s": null,
+      "gpu_exec_std_s": null,
+      "gpu_exec_all_s": null,
+      "gpu_memory_peak_mb": 0.0,
+      "speedup_mean": null,
+      "cpu_only": true
     },
     "bert_tokenization_pipeline": {
       "name": "bert_tokenization_pipeline",
       "job_type": "preprocessing",
       "description": "BERT tokenizer (HuggingFace fast), 5000 variable-length sentences",
-      "cpu_exec_mean_s": 0.6368877192027866,
-      "cpu_exec_std_s": 0.041743877955329585,
+      "cpu_exec_mean_s": 0.644453324470669,
+      "cpu_exec_std_s": 0.04545336203939041,
       "cpu_exec_all_s": [
-        0.6063543031923473,
-        0.6265730317682028,
-        0.6278265719301999,
-        0.7181739672087133,
-        0.6055107219144702
+        0.6305663133971393,
+        0.6153394528664649,
+        0.6170121189206839,
+        0.6246493272483349,
+        0.7346994099207222
       ],
       "gpu_exec_mean_s": null,
       "gpu_exec_std_s": null,
@@ -115,14 +213,14 @@
       "name": "tabular_feature_extraction",
       "job_type": "preprocessing",
       "description": "StandardScaler + PCA(50), 50000 samples \u00d7 200 features",
-      "cpu_exec_mean_s": 0.16177405193448066,
-      "cpu_exec_std_s": 0.0005267276847606877,
+      "cpu_exec_mean_s": 0.18515962520614265,
+      "cpu_exec_std_s": 0.00245996054925587,
       "cpu_exec_all_s": [
-        0.16224560886621475,
-        0.16224473528563976,
-        0.16156335407868028,
-        0.16197012178599834,
-        0.1608464396558702
+        0.18510924093425274,
+        0.18955065682530403,
+        0.18343453714624047,
+        0.18536459608003497,
+        0.1823390950448811
       ],
       "gpu_exec_mean_s": null,
       "gpu_exec_std_s": null,
@@ -135,40 +233,40 @@
       "name": "cnn_hpo_trial",
       "job_type": "hpo",
       "description": "3-layer CNN HPO trial, 5 epochs \u00d7 50 batches, batch=32",
-      "cpu_exec_mean_s": 6.634402675926685,
-      "cpu_exec_std_s": 0.052396870531968585,
+      "cpu_exec_mean_s": 6.570666357316076,
+      "cpu_exec_std_s": 0.01672499922288464,
       "cpu_exec_all_s": [
-        6.571058338973671,
-        6.658265560399741,
-        6.612122333142906,
-        6.607225221116096,
-        6.723341926001012
+        6.546204935759306,
+        6.5926383240148425,
+        6.585990929976106,
+        6.564627531915903,
+        6.5638700649142265
       ],
-      "gpu_exec_mean_s": 1.7095369135029614,
-      "gpu_exec_std_s": 0.0034039704944397522,
+      "gpu_exec_mean_s": 1.7074740558862687,
+      "gpu_exec_std_s": 0.0021232887524836297,
       "gpu_exec_all_s": [
-        1.7050984553061426,
-        1.7073879521340132,
-        1.7086098878644407,
-        1.7117900899611413,
-        1.7147981822490692
+        1.7040384244173765,
+        1.7062179809436202,
+        1.7081132251769304,
+        1.7100201426073909,
+        1.708980506286025
       ],
       "gpu_memory_peak_mb": 70.806640625,
-      "speedup_mean": 3.8808,
+      "speedup_mean": 3.8482,
       "cpu_only": false
     },
     "logreg_hpo_trial": {
       "name": "logreg_hpo_trial",
       "job_type": "hpo",
       "description": "LogReg HPO (3 configs \u00d7 C sweep), 20000 samples, 100 features",
-      "cpu_exec_mean_s": 0.6088014566339552,
-      "cpu_exec_std_s": 0.09540798436958373,
+      "cpu_exec_mean_s": 2.553436410613358,
+      "cpu_exec_std_s": 0.1386571021303156,
       "cpu_exec_all_s": [
-        0.5646291831508279,
-        0.7384608741849661,
-        0.6480990112759173,
-        0.6397385098971426,
-        0.4530797046609223
+        2.7269954928196967,
+        2.6552003151737154,
+        2.411955073941499,
+        2.3710241350345314,
+        2.6020070360973477
       ],
       "gpu_exec_mean_s": null,
       "gpu_exec_std_s": null,

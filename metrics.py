@@ -145,6 +145,7 @@ def compute_metrics(
         if j.turnaround_time is not None and j.cpu_exec_time > 0
     ]
     jfi = jains_fairness_index(normalized_tt)
+    assert 0 <= jfi <= 1.0, f"Jain's index out of range: {jfi}"
 
     # 6. GPU assignment rate
     gpu_jobs = [j for j in completed_jobs if j.assigned_to == "gpu"]
