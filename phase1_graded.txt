@@ -1,0 +1,241 @@
+6.5/10
+
+The intent might be okay. But
+lot of details are missing.
+Work out thoroughly.
+
+Intelligent GPU/CPU Scheduler for Machine Learning
+Workloads
+Pawan Kumar Meena
+pawanmeena@iisc.ac.in
+
+Amol Jadhav
+amoljadhav@iisc.ac.in
+
+Ayush Saxena
+aysuhsaxena@iisc.ac.in
+
+Vaishnavi Jadhav
+jvaishnavi@iisc.ac.in
+
+Abstract
+
+models fair scheduling via flow networks. Carbyne [10]
+applies predictive modeling for ML job scheduling.
+Efficient allocation of heterogeneous CPU and GPU reThese works primarily target large-scale production
+sources is essential in shared machine learning clusters. clusters. Lightweight adaptive scheduling tailored to
+In academic environments, static scheduling policies fre- smaller shared research clusters remains relatively underquently result in GPU underutilization, queue congestion, explored.
+and unfair resource allocation. This project formulates
+heterogeneous scheduling as a constrained optimization
+3 Problem Formulation
+problem that incorporates workload profiling and realtime system state. We propose a dynamic, utilization- Consider a cluster with G GPUs and C CPU cores. We
+aware scheduling strategy and define a quantitative eval- assume each job requires at most one GPU or one CPU
+uation framework to measure improvements over a First- slot.
+Come-First-Serve baseline.
+Each job J is characterized by estimated CPU and
+i
+
+gpu
+GPU execution times (tcpu
+) and priority weight wi .
+i , ti
+Define
+the
+binary
+decision
+variable:
+1 Introduction
+(
+1 if job i is assigned to GPU,
+Machine learning workloads are inherently heterogeneous.
+xi =
+GPU-intensive deep learning training jobs coexist with
+0 if job i is assigned to CPU.
+CPU-heavy preprocessing and inference tasks. In shared
+xi ∈ {0, 1}, ∀i
+academic clusters with limited GPUs, naive scheduling often leads to resource imbalance: GPUs remain idle during
+The completion time of job i is:
+CPU-bound workloads, or GPU queues become saturated
+under bursty submissions.
+Ti = xi tgpu
++ (1 − xi )tcpu
+i
+i .
+While cluster managers such as Borg [1], Mesos [2],
+The objective is to minimize average weighted compleand Kubernetes [3] enable scalable resource orchestration,
+tion time:
+they do not explicitly account for workload heterogenen
+ity in ML environments. Empirical studies of production
+X
+wi Ti
+min
+GPU clusters highlight inefficiencies arising from static
+i=1
+allocation. These observations motivate the need for intelligent, workload-aware scheduling mechanisms.
+Subject to capacity constraints:
+X
+xi ≤ G
+
+2
+
+Related Work
+
+i
+
+X
+(1 − xi ) ≤ C
+
+Mesos [2] introduced fine-grained resource sharing for distributed systems. Borg [1] demonstrated scalable cluster
+management in production, while Kubernetes [3] generalized container orchestration.
+Optimus [4] dynamically allocates resources based on
+convergence modeling for deep learning jobs. Gandiva [5]
+improves GPU efficiency through iteration-level introspection. Tiresias [6] introduces fairness-aware GPU
+scheduling, and Themis [7] balances fairness and efficiency. Dominant Resource Fairness [8] provides theoretical grounding for multi-resource allocation. Quincy [9]
+
+i
+
+4
+
+Proposed Architecture
+
+The scheduler follows a layered design separating control logic from execution resources. The control plane
+collects runtime statistics and workload estimates, while
+the execution plane manages CPU and GPU resource
+pools. This separation enables adaptive scheduling without modifying underlying resource infrastructure.
+1
+
+5
+
+Plan of Action
+
+5.4
+
+The scheduler will be evaluated under:
+
+The project will be executed in four systematic stages to
+ensure incremental validation and controlled evaluation.
+
+5.1
+
+Stage IV: Experimental Evaluation
+
+• Synthetic heterogeneous workloads
+• Mixed CPU/GPU execution profiles
+
+Stage I: Baseline Implementation
+
+• Bursty arrival processes modeled as Poisson bursts
+We first implement a First-Come-First-Serve (FCFS)
+scheduler as a reference baseline. The following perforComparative evaluation will be performed against the
+mance metrics will be measured:
+FCFS baseline using completion time reduction, queue
+delay improvement, utilization stability, and fairness metrics.
+• Average weighted completion time:
+n
+
+T̄ =
+
+1X
+wi Ti
+n i=1
+
+6
+
+Final Goal
+
+The quantitative targets are:
+
+• Mean queue waiting time
+
+• 20–30% improvement in GPU utilization,
+
+• GPU and CPU utilization:
+
+• 15–25% reduction in average job completion time,
+
+Ug =
+
+• improved fairness measured via Jain’s index,
+
+Total GPU busy time
+Total observation time
+
+• reduced queue backlog during bursty workloads.
+
+This stage establishes a performance benchmark
+against which improvements can be quantified.
+
+References
+
+5.2
+
+[1] A. Verma et al., “Large-scale cluster management at
+Google with Borg,” EuroSys, 2015.
+
+Stage II: Workload Profiling
+
+[2] B. Hindman et al., “Mesos: A Platform for FineGrained Resource Sharing,” NSDI, 2011.
+
+A workload profiler will be developed to estimate execugpu
+tion times (tcpu
+) for each job. The relative speedup
+i , ti
+is computed as:
+
+[3] B. Burns et al., “Borg, Omega, and Kubernetes,”
+ACM Queue, 2016.
+
+tcpu
+i
+Si = gpu
+.
+ti
+
+[4] H. Peng et al., “Optimus: Dynamic Resource
+Scheduling for Deep Learning Clusters,” EuroSys,
+2018.
+
+This ratio serves as a benefit indicator for GPU assignment and forms the core decision feature for the proposed
+scheduler.
+
+5.3
+
+[5] W. Xiao et al., “Gandiva: Introspective Cluster
+Scheduling for Deep Learning,” OSDI, 2018.
+[6] C. Gu et al., “Tiresias: A GPU Cluster Manager for
+Distributed Deep Learning,” NSDI, 2019.
+
+Stage III: Dynamic Threshold Policy
+Design
+
+[7] S. Mahajan et al., “Themis: Fair and Efficient GPU
+Cluster Scheduling,” NSDI, 2020.
+
+We design an adaptive threshold-based decision rule:
+(
+1
+xi =
+0
+
+[8] A. Ghodsi et al., “Dominant Resource Fairness,”
+NSDI, 2011.
+
+if Si > α(t)
+otherwise
+
+[9] M. Isard et al., “Quincy: Fair Scheduling for Distributed Computing Clusters,” SOSP, 2009.
+
+where α(t) is dynamically adjusted according to GPU
+utilization ρg and queue length Qg (t):
+
+[10] A. Narayanan et al., “Carbyne: Predictive Scheduling for ML Jobs,” MLSys, 2021.
+
+Qg (t)
+.
+α(t) = α0 + κ
+G
+This ensures controlled GPU load and prevents queue
+instability.
+2
+
+

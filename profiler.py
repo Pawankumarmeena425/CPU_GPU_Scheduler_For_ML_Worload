@@ -538,7 +538,7 @@ def profile_resnet18_training(device: str, num_batches: int = 100) -> WorkloadRe
     )
 
 
-def profile_mobilenetv2_training(device: str, num_batches: int = 100) -> WorkloadResult:
+def profile_mobilenetv2_training(device: str, num_batches: int = 40) -> WorkloadResult:
     """
     MobileNetV2 training — lightweight architecture used in edge/mobile inference.
     Included to capture diversity in training job resource profiles.
@@ -546,37 +546,68 @@ def profile_mobilenetv2_training(device: str, num_batches: int = 100) -> Workloa
     """
     print(f"    Building MobileNetV2 training workload on {device}...")
 
-    model = make_mobilenetv2(num_classes=10).to(device)
-    optimizer = optim.Adam(model.parameters(), lr=1e-3)
     criterion = nn.CrossEntropyLoss()
 
-    imgs   = torch.randn(num_batches * 64, 3, 32, 32)
-    labels = torch.randint(0, 10, (num_batches * 64,))
-    loader = DataLoader(
-        TensorDataset(imgs, labels),
-        batch_size=64, shuffle=False,
-        pin_memory=(device == DEVICE_GPU), num_workers=0
-    )
+    # MobileNetV2 at 224x224 can exceed Quadro P2000 memory at large batches.
+    # Use conservative defaults and retry smaller batches automatically on OOM.
+    batch_candidates = [16, 8, 4] if device == DEVICE_GPU else [32, 16]
 
-    def train_fn():
-        model.train()
-        for x, y in loader:
-            x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
-            if x.shape[-1] != 224 or x.shape[-2] != 224:
-                x = torch.nn.functional.interpolate(
-                    x, size=(224, 224), mode="bilinear", align_corners=False
-                )
-            optimizer.zero_grad(set_to_none=True)
-            criterion(model(x), y).backward()
-            optimizer.step()
+    def run_with_batch_size(batch_size: int):
+        model = make_mobilenetv2(num_classes=10).to(device)
+        optimizer = optim.Adam(model.parameters(), lr=1e-3)
 
-    mean_s, std_s, all_s, peak_mb = measure_execution_time(train_fn, device)
-    cleanup(model)
+        imgs = torch.randn(num_batches * batch_size, 3, 32, 32)
+        labels = torch.randint(0, 10, (num_batches * batch_size,))
+        imgs = torch.nn.functional.interpolate(
+            imgs, size=(224, 224), mode="bilinear", align_corners=False
+        )
+
+        loader = DataLoader(
+            TensorDataset(imgs, labels),
+            batch_size=batch_size,
+            shuffle=False,
+            pin_memory=(device == DEVICE_GPU),
+            num_workers=0,
+        )
+
+        def train_fn():
+            model.train()
+            for x, y in loader:
+                x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+                optimizer.zero_grad(set_to_none=True)
+                criterion(model(x), y).backward()
+                optimizer.step()
+
+        try:
+            mean_s, std_s, all_s, peak_mb = measure_execution_time(train_fn, device)
+            return mean_s, std_s, all_s, peak_mb, batch_size
+        finally:
+            cleanup(model)
+
+    last_error = None
+    for bs in batch_candidates:
+        try:
+            mean_s, std_s, all_s, peak_mb, used_bs = run_with_batch_size(bs)
+            break
+        except torch.OutOfMemoryError as exc:
+            last_error = exc
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            continue
+        except RuntimeError as exc:
+            if "out of memory" in str(exc).lower():
+                last_error = exc
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                continue
+            raise
+    else:
+        raise RuntimeError(f"MobileNetV2 training failed for all batch sizes: {last_error}")
 
     return WorkloadResult(
         name="mobilenetv2_training",
         job_type="training",
-        description="MobileNetV2, CIFAR-10 scale, batch=64, 100 batches/run",
+        description=f"MobileNetV2, CIFAR-10 scale, batch={used_bs}, {num_batches} batches/run",
         cpu_exec_mean_s=mean_s, cpu_exec_std_s=std_s, cpu_exec_all_s=all_s,
         gpu_exec_mean_s=None, gpu_exec_std_s=None, gpu_exec_all_s=None,
         gpu_memory_peak_mb=peak_mb if device == DEVICE_GPU else None,

@@ -1,0 +1,457 @@
+\documentclass[conference]{IEEEtran}
+
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xurl}
+
+\graphicspath{{plots/}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{Intelligent GPU/CPU Scheduler for Machine Learning Workloads}
+
+\author{
+\IEEEauthorblockN{
+Amol Jadhav,
+Ayush Saxena,
+Pawan Kumar Meena,
+Vaishnavi Jadhav}
+\IEEEauthorblockA{Indian Institute of Science, Bengaluru, India\\
+amoljadhav@iisc.ac.in,
+aysuhsaxena@iisc.ac.in,
+pawanmeena@iisc.ac.in,
+jvaishnavi@iisc.ac.in}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Shared academic machine learning (ML) clusters run a mixed stream of training, inference, preprocessing, and hyperparameter optimization jobs. These jobs do not benefit equally from GPU execution, and simple GPU-first policies can create avoidable queueing, unfairness, and poor use of CPU capacity. This report presents a measured-profile-driven GPU/CPU scheduling framework developed for such small shared clusters. The final system includes real workload profiling on an NVIDIA Quadro P2000, stochastic workload synthesis from measured runtimes and memory footprints, a SimPy-based discrete-event simulator, and comparative evaluation of FCFS, SJF, and a dynamic-threshold Smart scheduler.
+
+This version of the project also responds directly to the feedback from the earlier phases: the job model is now explicit, CPU and GPU times are treated separately, the role of the simulator is explained clearly, and the evaluation is based on repeated experiments rather than only design intuition. Across ten bursty seeds with 300 jobs, 4 simulated GPUs, and 16 CPUs, Smart improves average weighted completion time by 6.85\% over SJF while preserving comparable Jain fairness. FCFS obtains lower weighted completion in the current simulator setup, but only by sending every feasible job to GPU, which drives fairness down and leaves CPU capacity almost unused. The sensitivity studies show that the Smart policy is tunable and depends on workload mix. For that reason, we present the system as a solid research prototype with useful results, clear trade-offs, and obvious next steps rather than as a one-size-fits-all solution.
+\end{abstract}
+
+\section{Introduction}
+Machine learning workloads in shared clusters are heterogeneous in a practical, scheduler-visible sense. A training job may run several times faster on a GPU, a batch inference job may need only a short GPU interval, preprocessing may be mostly CPU-bound, and a hyperparameter optimization (HPO) trial may sit somewhere between these extremes. In a small academic cluster, where GPU slots are scarce and users submit jobs in bursts, treating these jobs as identical can lead to poor operational behavior. GPUs may be occupied by jobs that gain little from acceleration, while high-gain jobs wait behind them. Conversely, a policy that forces too much work to CPU can waste the available accelerators.
+
+The first project phase proposed a workload-aware GPU/CPU scheduler, but the feedback rightly pointed out that too many pieces were still underspecified. In particular, the earlier formulation did not define the job abstraction carefully enough, did not clearly separate CPU and GPU execution times, and did not justify how scheduling weights would be computed. In Phase 2, the design became more concrete through a Python implementation, a profiler, and a SimPy simulation platform. This final report carries that work through: it explains the implemented pipeline, reports measured workload profiles, compares three schedulers on identical job streams, and shows both the gains and the limitations of the current design.
+
+At the center of the project is a straightforward question: a scheduler should not look only at whether a GPU is free, but also at whether this particular job is actually worth placing there. That means taking into account measured speedup, memory feasibility, current GPU queue pressure, and how long the job has already waited. We implement this as a dynamic-threshold scheduler. Jobs with high measured CPU/GPU speedup are admitted to GPU when feasible, while lower-benefit jobs are sent to CPU when GPU pressure is high.
+
+The contributions of this project are:
+\begin{itemize}
+\item an end-to-end profiling, simulation, and evaluation pipeline for mixed ML workloads;
+\item a measured job model using separate CPU runtime, GPU runtime, memory demand, priority, and arrival time;
+\item FCFS, SJF, and Smart scheduler implementations evaluated on identical stochastic workloads;
+\item detailed results including multi-seed statistics, per-type behavior, threshold sensitivity, and workload-mix sensitivity;
+\item an honest analysis of why FCFS can still win one scalar metric in the present setup, despite much weaker fairness.
+\end{itemize}
+
+\section{Related Work}
+General-purpose cluster managers laid the foundation for resource sharing in large-scale systems. Mesos introduced fine-grained resource sharing across distributed frameworks \cite{mesos}, while Borg described production cluster management at Google \cite{borg}. Kubernetes later generalized many container orchestration practices for modern cloud-native deployments \cite{kubernetes}. These systems are highly influential, but their default abstractions do not directly solve per-job CPU/GPU placement for heterogeneous ML workloads in a small research cluster.
+
+ML-specific scheduling has been studied from several directions. Optimus uses convergence information to allocate resources for distributed deep learning jobs \cite{optimus}. Gandiva improves GPU efficiency using introspection at the iteration level \cite{gandiva}. Tiresias studies GPU cluster scheduling for deep learning and emphasizes fairness-aware placement \cite{tiresias}. Themis further explores the fairness-efficiency trade-off in ML clusters \cite{themis}. Dominant Resource Fairness (DRF) provides a classic theoretical basis for fair allocation across multiple resource types \cite{drf}. Quincy models scheduling as a flow optimization problem \cite{quincy}. Carbyne studies predictive scheduling for ML workloads \cite{carbyne}.
+
+This project is deliberately smaller in scope than those production-oriented systems. The setting we care about is a shared academic cluster with limited GPUs, where deploying or modifying a full cluster manager is usually unrealistic. The focus here is therefore on a lightweight and reproducible experimental framework. We are not presenting the scheduler as a replacement for Borg, Kubernetes, Tiresias, or Themis. Instead, we study a practical admission rule: use measured speedup and live queue pressure to decide whether a job should consume scarce GPU capacity.
+
+The profiling method is also motivated by earlier systems practice. Gandiva and Tiresias both highlight that ML jobs have repeated structure and measurable resource behavior \cite{gandiva,tiresias}. Benchmarking work such as DAWNBench encourages end-to-end measurement rather than relying only on theoretical runtime assumptions \cite{dawnbench}. Our implementation follows this spirit by using local measurements from the target machine as the source of simulation parameters.
+
+\section{Methodology}
+\subsection{Job Model}
+Each submitted workload is represented as a job
+\begin{equation}
+J_i = (\tau_i, a_i, p_i, t_i^{cpu}, t_i^{gpu}, m_i),
+\end{equation}
+where $\tau_i$ is the job category, $a_i$ is arrival time, $p_i$ is priority class, $t_i^{cpu}$ and $t_i^{gpu}$ are estimated execution times on CPU and GPU, and $m_i$ is peak GPU memory demand. The categories used in the implementation are training, inference, preprocessing, and HPO.
+
+The speedup ratio
+\begin{equation}
+S_i = \frac{t_i^{cpu}}{t_i^{gpu}}
+\end{equation}
+is the main signal for GPU value. A large $S_i$ indicates that the job benefits strongly from GPU execution. A value close to 1 means that assigning the job to GPU may not be worth the queueing cost.
+
+To incorporate urgency and prevent starvation, each job has a time-dependent weight:
+\begin{equation}
+w_i(t) = p_i u_{\tau_i} + \lambda(t-a_i),
+\end{equation}
+where $u_{\tau_i}$ is a type-specific urgency multiplier and $\lambda$ is the aging rate. In the implementation, inference has a larger urgency multiplier than preprocessing because short serving-like jobs are often more latency-sensitive.
+
+The primary reported objective is average weighted completion time:
+\begin{equation}
+\bar{T}_w = \frac{1}{n}\sum_{i=1}^{n}w_i(T_i)T_i,
+\end{equation}
+where $T_i$ is turnaround time from arrival to finish. Secondary metrics include average waiting time, GPU utilization, CPU utilization, GPU assignment rate, and Jain fairness index over normalized turnaround times.
+
+\subsection{Schedulers}
+The FCFS baseline dispatches jobs in arrival order and uses a GPU-first rule whenever a job has nonzero GPU memory demand and GPU execution is feasible. It does not consider speedup, priority, or queue pressure. This is intentionally naive and acts as the reference policy.
+
+The SJF baseline orders waiting jobs by estimated execution length, using the smaller of CPU and GPU runtime. It is non-preemptive. It can route work to CPU when GPU is not available, so it avoids some accelerator queueing that appears under FCFS.
+
+The Smart scheduler uses a dynamic threshold:
+\begin{equation}
+\alpha(t) = \alpha_0 + \kappa\frac{Q_g(t)}{G},
+\end{equation}
+where $Q_g(t)$ is current GPU queue length and $G$ is the number of GPU slots. Job $i$ is assigned to GPU only when three conditions are satisfied: $S_i > \alpha(t)$, the job fits in GPU memory, and the required GPU slots are available. Otherwise, the job is sent to CPU when CPU capacity is available. This rule becomes stricter as GPU congestion rises, reserving accelerator capacity for jobs with larger measured benefit.
+
+The implementation also includes priority-aware preemption support for high-priority jobs. If a high-priority job arrives and all GPUs are occupied by low-priority jobs, the scheduler can interrupt a low-priority GPU job and requeue it with remaining execution time. This feature is implemented conservatively and mainly prevents priority inversion under bursty arrivals.
+
+\subsection{System Pipeline}
+The implemented project has four layers. First, the profiler executes real ML workloads on the local hardware and stores results in \code{benchmark\_results.json}. Second, the workload generator converts these measurements into stochastic job streams with bursty arrivals. Third, the simulator runs FCFS, SJF, and Smart on identical job lists using SimPy resources for GPUs and CPUs. Fourth, the evaluation layer computes aggregate metrics, confidence intervals, per-type breakdowns, and plots.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{architecture_diagram_clean.png}
+\caption{Implemented profiling-to-evaluation pipeline. Real measured profiles are converted into stochastic job streams, scheduled in a SimPy simulator, and evaluated using repeated-seed metrics.}
+\label{fig:arch}
+\end{figure*}
+
+We chose SimPy because it gives us a clean process-based discrete-event model of arrivals, queues, blocking, resource contention, and completion events. It lets us study scheduler behavior without needing a real multi-GPU cluster deployment. This also answers the earlier question about why simulation is an appropriate platform for the project.
+
+\subsection{Profiling Protocol}
+Profiling was performed on an NVIDIA Quadro P2000 with 4.914 GB VRAM, CUDA 12.1, and PyTorch 2.5.1+cu121. For each workload-device pair, two warmup runs were discarded and five timed runs were recorded. GPU timing used \code{torch.cuda.synchronize()} before and after each timed section so that asynchronous GPU execution did not distort runtime. Peak GPU memory was collected using \code{torch.cuda.max\_memory\_allocated()}.
+
+The profiled workload suite includes computer vision training, language-model training, image-model inference, NLP inference, preprocessing, and HPO-style tasks. This mix is important because a scheduler evaluated only on training jobs would miss the key placement challenge: deciding which jobs should not use the GPU.
+
+\begin{table*}[t]
+\centering
+\caption{Measured workload profiles used by the simulator. Values are means over five synchronized timed runs.}
+\label{tab:profiles}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.29\textwidth}lccc}
+\toprule
+Workload & Category & CPU time (s) & GPU time (s) & Speedup / Peak VRAM \\
+\midrule
+ResNet-18 training & Training & 55.29 & 11.54 & 4.79$\times$, 458 MB \\
+MobileNetV2 training & Training & 53.82 & 5.09 & 10.58$\times$, 1256 MB \\
+LSTM LM training & Training & 42.76 & 10.88 & 3.93$\times$, 881 MB \\
+ResNet-50 inference & Inference & 2.54 & 0.32 & 7.91$\times$, 789 MB \\
+MobileNetV2 inference & Inference & 2.11 & 0.23 & 9.21$\times$, 1378 MB \\
+DistilBERT inference & Inference & 0.32 & 0.11 & 2.92$\times$, 339 MB \\
+Image augmentation pipeline & Preprocessing & 2.08 & -- & CPU-only \\
+BERT tokenization pipeline & Preprocessing & 0.76 & -- & CPU-only \\
+Tabular feature extraction & Preprocessing & 0.18 & -- & CPU-only \\
+CNN HPO trial & HPO & 6.57 & 1.71 & 3.85$\times$, 71 MB \\
+LogReg HPO trial & HPO & 2.67 & -- & CPU-only \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{profiling_bar_chart.png}
+\caption{Measured CPU/GPU execution times from the profiling stage. The wide gap for several workloads motivates using GPU speedup as a scheduling signal instead of treating all jobs equally.}
+\label{fig:profilebar}
+\end{figure}
+
+Figure~\ref{fig:profilebar} matters because it ties the simulator back to actual hardware measurements. The profile is not an invented example; it comes from synchronized timing on the local Quadro P2000 setup. The visual separation between CPU and GPU bars is large for MobileNetV2 and ResNet inference, moderate for LSTM and CNN HPO, and absent for CPU-only preprocessing tasks. That is exactly the kind of mixed workload where a GPU admission policy matters.
+
+\subsection{Workload Synthesis}
+The raw profiling windows are short benchmark tasks rather than full cluster jobs. To create meaningful contention while preserving measured CPU/GPU ratios, the workload generator applies category-specific scale factors: training $\times 50$, inference $\times 30$, preprocessing $\times 20$, and HPO $\times 15$. Durations are sampled from lognormal distributions centered on measured means. Job arrivals follow a bursty non-homogeneous Poisson process with a default base rate of 0.0174 and occasional burst multiplier.
+
+The default job mix is 35\% training, 25\% inference, 30\% preprocessing, and 10\% HPO. Priority classes are sampled as 30\% low, 55\% medium, and 15\% high. A small fraction of HPO jobs request two GPUs, allowing the simulator to exercise gang-style resource feasibility checks.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{speedup_distribution.png}
+\caption{Sampled speedup distribution used by the workload generator. The overlap around the scheduling threshold explains why fixed GPU-first assignment is not reliable.}
+\label{fig:speedups}
+\end{figure}
+
+The speedup distribution in Fig.~\ref{fig:speedups} is also important for interpreting the final results. If all jobs had either extremely high or extremely low speedup, the scheduling decision would be easy. The actual generated workload contains a middle region, especially around HPO and lower-gain inference cases, where queue state should affect the placement decision. The Smart scheduler is designed for this ambiguous region.
+
+\subsection{Evaluation Protocol}
+The main experiment uses 300 jobs, 4 GPUs, and 16 CPUs. Each scheduler receives the same generated job list for a given seed. We report a representative seed-42 run and repeated experiments across seeds 0--9. Confidence intervals are computed using t-based 95\% intervals. Additional experiments sweep the Smart threshold $\alpha_0$ and vary the preprocessing fraction to test whether the policy remains robust when workload mix changes.
+
+\section{Results}
+We keep this section fairly detailed because the final outcome is not a simple ``our scheduler always wins'' story. The experiments show where Smart helps, where FCFS still looks strong on one metric, and why fairness and objective design matter for interpreting those results.
+
+\subsection{Measured Heterogeneity}
+The profiler confirms large differences across job types. MobileNetV2 training achieves the largest observed training speedup at 10.58$\times$, while LSTM training has a smaller but still meaningful 3.93$\times$ acceleration. Inference workloads also vary: ResNet-50 and MobileNetV2 inference show 7.91$\times$ and 9.21$\times$ speedups, whereas DistilBERT inference gives 2.92$\times$. Several preprocessing workloads are CPU-only in the actual profiler.
+
+These measurements justify a workload-aware policy. If all GPU-capable jobs are treated equally, a low-gain or CPU-favorable job can occupy scarce accelerator time that would have produced a much larger reduction for another job.
+
+\subsection{Single-Seed Comparison}
+Table~\ref{tab:single} reports the representative seed-42 run. Smart improves over SJF in weighted completion and turnaround. FCFS has the lowest weighted completion in this configuration, but it does so by assigning every job to GPU and producing very poor fairness.
+
+\begin{table}[t]
+\centering
+\caption{Representative single-seed result with 300 jobs, 4 GPUs, and 16 CPUs.}
+\label{tab:single}
+\begin{tabular}{lccc}
+\toprule
+Metric & FCFS & SJF & Smart \\
+\midrule
+Weighted completion (s) & 2862.0 & 8111.3 & 6900.4 \\
+Turnaround (s) & 328.1 & 383.7 & 348.0 \\
+Waiting (s) & 146.7 & 0.0 & 0.0 \\
+GPU utilization (\%) & 78.6 & 56.6 & 55.3 \\
+CPU utilization (\%) & 0.0 & 24.1 & 20.9 \\
+Jain fairness & 0.131 & 0.677 & 0.673 \\
+GPU assignment rate (\%) & 100.0 & 70.7 & 52.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The waiting-time row is especially useful here. FCFS creates long queue waits because it aggressively targets GPU first. SJF and Smart avoid this by using CPU capacity for part of the workload. That changes the operating point of the cluster: GPU utilization is lower, but CPU utilization is no longer wasted.
+
+This queueing effect should be interpreted together with the assignment-rate and fairness metrics rather than through waiting time alone. The Smart result should not be read as simply ``using less GPU.'' What really changes is which jobs compete for GPU service. Low-benefit jobs are allowed to finish on CPU, which reduces accelerator dependence for the rest of the system. That is why fairness, per-type turnaround, and GPU assignment rate tell a more complete story than a single waiting-time number.
+
+\subsection{Repeated-Seed Statistics}
+Table~\ref{tab:tenseed} summarizes ten bursty seeds. Smart improves weighted completion over SJF by
+\begin{equation}
+\frac{7048.8-6566.0}{7048.8}\times 100 \approx 6.85\%.
+\end{equation}
+The fairness values of Smart and SJF are close, while both are far above FCFS.
+
+\begin{table*}[t]
+\centering
+\caption{Ten-seed bursty workload summary. Values are mean $\pm$ standard deviation unless otherwise shown.}
+\label{tab:tenseed}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.24\textwidth}ccc}
+\toprule
+Metric & FCFS & SJF & Smart \\
+\midrule
+Weighted completion (s) & 3792.8$\pm$1817.4 & 7048.8$\pm$1628.7 & 6566.0$\pm$1670.2 \\
+95\% CI for completion & [2492.7, 5093.0] & [5883.6, 8213.9] & [5371.1, 7760.8] \\
+Turnaround (s) & 368.7$\pm$119.6 & 347.1$\pm$60.7 & 331.1$\pm$61.4 \\
+Waiting (s) & 191.8$\pm$108.7 & 0.0$\pm$0.0 & 0.0$\pm$0.0 \\
+Jain fairness & 0.146$\pm$0.038 & 0.668$\pm$0.014 & 0.658$\pm$0.015 \\
+GPU utilization (\%) & 78.0 & 55.6 & 54.3 \\
+CPU utilization (\%) & 0.0 & 21.9 & 20.4 \\
+GPU assignment rate (\%) & 100.0$\pm$0.0 & 76.7$\pm$4.4 & 54.4$\pm$2.3 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{completion_comparison.png}
+\caption{Average weighted completion time comparison. Smart improves over SJF but does not beat FCFS under the current scalar objective.}
+\label{fig:completion}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fairness_comparison.png}
+\caption{Jain fairness comparison. FCFS has the weakest fairness because GPU-first placement creates highly uneven normalized turnaround.}
+\label{fig:fairness}
+\end{figure}
+
+\subsection{Per-Type Breakdown}
+Aggregate values hide what is probably the most important operational difference. Table~\ref{tab:pertype} shows that FCFS sends every type to GPU, including preprocessing. Smart almost entirely avoids GPU assignment for preprocessing, while still using GPU heavily for training and inference.
+
+\begin{table}[t]
+\centering
+\caption{Per-type behavior in the seed-42 run.}
+\label{tab:pertype}
+\begin{tabular}{lccc}
+\toprule
+Metric & FCFS & SJF & Smart \\
+\midrule
+Training turnaround (s) & 589.9 & 986.6 & 889.0 \\
+Inference turnaround (s) & 139.0 & 19.8 & 20.3 \\
+Preprocessing turnaround (s) & 194.1 & 13.8 & 15.7 \\
+HPO turnaround (s) & 170.4 & 34.3 & 37.9 \\
+Training GPU rate (\%) & 100.0 & 76.1 & 79.6 \\
+Inference GPU rate (\%) & 100.0 & 72.5 & 69.6 \\
+Preprocessing GPU rate (\%) & 100.0 & 65.5 & 3.4 \\
+HPO GPU rate (\%) & 100.0 & 61.3 & 51.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This is probably the clearest sign that the Smart rule is behaving as intended. It is not just cutting GPU usage across the board; it is filtering out low-benefit categories from GPU admission. That is why fairness improves even though weighted completion does not beat FCFS in the main setup.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{per_type_breakdown.png}
+\caption{Per-type turnaround and GPU assignment behavior. Smart sharply reduces GPU use for preprocessing while continuing to use GPU for categories with stronger acceleration.}
+\label{fig:pertype}
+\end{figure}
+
+Figure~\ref{fig:pertype} helps because averages hide too much. In shared ML clusters, job classes matter differently in practice: preprocessing should not block training on GPUs, and short inference jobs should not wait behind long-running jobs unnecessarily. The per-type view makes it easier to see that Smart is closer to this operational goal than FCFS, even though FCFS still looks better under the current single weighted-completion objective.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{utilization_comparison.png}
+\caption{Resource utilization comparison. FCFS saturates GPU more heavily but leaves CPU essentially unused, while Smart and SJF use both resource pools.}
+\label{fig:utilization}
+\end{figure}
+
+The utilization comparison in Fig.~\ref{fig:utilization} brings out a point that is easy to miss: maximum GPU utilization is not automatically a good sign. If the accelerator is busy with work that did not really need it, the system can still be poorly scheduled. In a mixed cluster, it is often better to let CPU-friendly work stay on CPU and keep GPU capacity for jobs that gain more from it.
+
+\subsection{Threshold Sensitivity}
+The Smart scheduler depends on $\alpha_0$ and $\kappa$. We swept $\alpha_0\in\{1.0,1.5,2.0,2.5,3.0,4.0,5.0\}$ with $\kappa=1.5$. Table~\ref{tab:alpha} shows that the best mean weighted completion appears near $\alpha_0=2.5$. When $\alpha_0$ becomes too large, the scheduler becomes overly conservative: GPU utilization drops and completion time worsens. Fairness, however, improves at the highest threshold because GPU service becomes less concentrated.
+
+\begin{table}[t]
+\centering
+\caption{Smart scheduler alpha sweep over ten seeds.}
+\label{tab:alpha}
+\begin{tabular}{lccc}
+\toprule
+$\alpha_0$ & Completion (s) & GPU util. (\%) & Jain fairness \\
+\midrule
+1.0 & 7048.8 & 55.6 & 0.668 \\
+1.5 & 6688.4 & 55.1 & 0.659 \\
+2.0 & 6566.0 & 54.3 & 0.658 \\
+2.5 & 6551.3 & 52.7 & 0.654 \\
+3.0 & 6686.1 & 50.8 & 0.647 \\
+4.0 & 7988.8 & 40.4 & 0.672 \\
+5.0 & 10834.2 & 28.9 & 0.723 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{sensitivity_alpha.png}
+\caption{Sensitivity to base threshold $\alpha_0$. A moderate threshold works best; very high thresholds underuse GPUs.}
+\label{fig:alpha}
+\end{figure}
+
+The alpha sweep says more than a raw threshold-history plot would, because it shows what the parameter choices actually do to scheduler outcomes. The useful region is around $\alpha_0=2.0$ to $2.5$, where completion stays low without giving up GPU use entirely. At $\alpha_0=5.0$, fairness improves, but mostly because the policy becomes too conservative and pushes many potentially GPU-worthy jobs to CPU. So the threshold idea does help, but it clearly has to be tuned against workload mix.
+
+\subsection{Workload-Mix Robustness}
+We also varied preprocessing fraction from 10\% to 50\%. This experiment tests whether the Smart scheduler is robust to changes in workload composition. Table~\ref{tab:mix} shows a strong Smart advantage when preprocessing fraction is low, but a reversal as preprocessing dominates.
+
+\begin{table}[t]
+\centering
+\caption{Smart vs. FCFS under changing preprocessing fraction.}
+\label{tab:mix}
+\begin{tabular}{lccc}
+\toprule
+Preproc. frac. & FCFS comp. & Smart comp. & Smart gain \\
+\midrule
+0.10 & 28274.0 & 11915.6 & +57.9\% \\
+0.20 & 7059.6 & 8822.0 & -25.0\% \\
+0.30 & 5016.6 & 6626.4 & -32.1\% \\
+0.40 & 2379.1 & 4591.8 & -93.0\% \\
+0.50 & 1417.8 & 2838.9 & -100.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{improvement_vs_preprocessing_fraction.png}
+\caption{Smart improvement over FCFS as preprocessing fraction changes. The crossover shows that fixed parameters are not sufficient for all workload mixes.}
+\label{fig:mix}
+\end{figure}
+
+We do not read this result as a failure of the simulator. If anything, it is a useful diagnostic. It tells us that fixed thresholds are too rigid. A more practical version should infer workload mix online and adjust $\alpha_0$ and $\kappa$ accordingly.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{sensitivity_analysis.png}\\[-1mm]
+\includegraphics[width=0.78\textwidth]{fcfs_advantage_sensitivity.png}
+\caption{Sensitivity analysis under different job-size and GPU-count scenarios. Top: completion time and fairness change as load and GPU scarcity change. Bottom: FCFS advantage is not stable; negative values indicate regimes where FCFS loses its apparent advantage as resource pressure increases.}
+\label{fig:sensitivity}
+\end{figure*}
+
+The broader sensitivity plots in Fig.~\ref{fig:sensitivity} are there because the default experiment by itself is not enough to judge the scheduler. A GPU-first FCFS baseline can look strong when both the workload and the objective happen to favor aggressive accelerator use. Under heavier jobs or tighter GPU constraints, that advantage can shrink or even flip. This fits the main takeaway from the project: the right scheduler depends on the operating regime, and a useful final policy should adapt instead of staying fixed.
+
+\subsection{Stress Scenario: Reserving GPU for High-Gain Jobs}
+The main workload mix is intentionally broad, but it does not isolate the strongest case for the Smart scheduler. To understand the mechanism more directly, we also evaluate a stress scenario with extreme runtime variance and one-GPU contention. In this setting, a small number of long, GPU-sensitive training jobs compete with shorter jobs for a single accelerator. A policy that admits low-gain jobs too freely can delay the training jobs that gain much more from GPU execution. Smart avoids this by reserving GPU access for high-speedup jobs when contention is severe.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{smart_option3_killer_slide11.png}
+\caption{Extreme-variance, one-GPU-contention scenario. Smart reduces mean training turnaround from 3315 s to 2884 s and p95 training turnaround from 5954 s to 4971 s. System makespan falls from 7362 s to 6150 s, showing that selective GPU admission can improve both training service quality and total completion time.}
+\label{fig:stress}
+\end{figure*}
+
+Figure~\ref{fig:stress} keeps the focus on the two outcomes that matter most in this stress case: training quality of service and total completion time. Smart reduces mean training turnaround from 3315 s to 2884 s and p95 training turnaround from 5954 s to 4971 s. System makespan also drops from 7362 s to 6150 s, which is a 16.5\% improvement. This experiment does not replace the main repeated-seed evaluation, but it does make the mechanism easier to see under the exact condition that motivated the project: scarce GPU capacity, high runtime variance, and mixed CPU/GPU workload classes.
+
+The stress scenario also makes it clear why the final scheduler should not optimize GPU utilization alone. Here, the useful behavior is selective restraint: leaving some jobs on CPU improves the training SLA and also shortens the whole workload. In a shared academic cluster, users usually care less about keeping the GPU busy every second and more about whether scarce GPU time is being spent on jobs that really need it. That is also why tail-aware or percentile-aware objectives would make sense in a later version, especially when a few long training jobs are mixed with many short preprocessing jobs.
+
+\subsection{Why FCFS Wins Weighted Completion in the Main Setup}
+At first glance it seems odd that a naive FCFS policy wins the weighted completion metric. The reason is mostly in the objective and in how the baseline behaves. FCFS sends every feasible job to GPU. In the current workload and weighting setup, many high-weight jobs also have high GPU speedup, so aggressively pushing them to GPU can reduce the scalar completion objective even while creating unfair normalized turnaround for other classes.
+
+This points to a limitation in the objective more than it proves that FCFS is operationally better. A real shared academic cluster usually cares about more than average weighted completion. Starvation, category balance, CPU utilization, and predictable response for short jobs all matter. Under those criteria, the fairness collapse of FCFS is hard to accept. The next scheduler version should therefore optimize a constrained objective, for example minimizing weighted completion subject to a fairness lower bound.
+
+\subsection{Threats to Validity}
+First, the simulator depends on profiled runtimes from one GPU model. A different accelerator or CPU may shift the speedup distribution. Second, raw profiling windows are scaled to represent complete jobs; the scaling preserves relative behavior but is still a modeling choice. Third, FCFS behavior is strongly shaped by the GPU-first rule. A more careful FCFS variant might perform differently. Fourth, ten seeds provide useful variance estimates but do not replace a large real cluster trace. Finally, preemption overhead is simplified, so future work should model checkpointing and restart costs more explicitly.
+
+\section{Conclusion and Future Work}
+This project resulted in a working end-to-end framework for intelligent GPU/CPU scheduling of heterogeneous ML workloads. Compared with the earlier proposal, the final version defines the job model clearly, uses measured CPU/GPU profiles, explains the simulator design, and reports repeated experiments instead of relying on assumptions.
+
+The results are mixed, but they are still useful. Smart improves average weighted completion by 6.85\% over SJF and keeps fairness close to SJF. It also avoids sending almost all preprocessing jobs to GPU, which is a good sign that the threshold mechanism is doing something sensible. FCFS, however, still wins the main weighted completion metric in the default setup because the current objective does not penalize unfairness or GPU monopolization strongly enough.
+
+There are at least five clear follow-up directions. First, redesign the objective to jointly consider weighted completion and fairness. Second, tune $\alpha_0$ and $\kappa$ online based on observed workload mix. Third, add stronger baselines such as DRF-inspired scheduling and aging-aware SJF. Fourth, validate on larger traces and more hardware settings. Fifth, model preemption costs and GPU memory fragmentation more realistically.
+
+The most immediate improvement is probably objective redesign. The current weighted completion metric was useful for comparison, but it also allowed FCFS to look strong even when fairness collapsed. A better formulation would treat fairness as either a constraint or a second objective. For example, the scheduler could minimize weighted completion only among policies that keep Jain fairness above a minimum target, or it could penalize category-level slowdown directly. That would fit the goals of a shared academic cluster better, since one user group should not dominate the accelerator simply because its jobs arrived first.
+
+The second improvement is online adaptation. The preprocessing-fraction experiment shows pretty clearly that the best policy changes with workload mix. Instead of fixing $\alpha_0$ and $\kappa$, the scheduler should estimate recent job composition, GPU queue pressure, CPU idle capacity, and observed speedup error. It could then adjust the threshold every few scheduling windows. That would keep the current rule simple while avoiding a single static operating point.
+
+Finally, the simulator can be made much closer to real deployment. Future versions should include checkpoint overhead for preemption, memory fragmentation, multi-GPU training jobs with synchronization overhead, and trace-driven arrivals from real cluster logs. So the current project is best viewed as a complete research prototype: it answers the main feasibility question, but it also makes it very clear which modeling details still need work before deployment.
+
+Overall, the system now gives us a solid experimental base to build on. It shows that workload-aware CPU/GPU placement is measurable, useful, and not as straightforward as a single metric might suggest. The best scheduler is not just the one that drives one favorable average down quickly, but the one that uses scarce accelerators without sacrificing fairness and predictable service for the rest of the workload.
+
+\begingroup
+\scriptsize
+\setlength{\itemsep}{0pt}
+\setlength{\parskip}{0pt}
+\begin{thebibliography}{11}
+\scriptsize
+\setlength{\itemsep}{-1pt}
+\setlength{\parsep}{0pt}
+
+\bibitem{mesos}
+B. Hindman et al., ``Mesos: A platform for fine-grained resource sharing in the data center,'' in \emph{Proc. USENIX NSDI}, 2011.
+
+\bibitem{borg}
+A. Verma et al., ``Large-scale cluster management at Google with Borg,'' in \emph{Proc. EuroSys}, 2015.
+
+\bibitem{kubernetes}
+B. Burns, B. Grant, D. Oppenheimer, E. Brewer, and J. Wilkes, ``Borg, Omega, and Kubernetes,'' \emph{ACM Queue}, vol. 14, no. 1, 2016.
+
+\bibitem{optimus}
+H. Peng et al., ``Optimus: An efficient dynamic resource scheduler for deep learning clusters,'' in \emph{Proc. EuroSys}, 2018.
+
+\bibitem{gandiva}
+W. Xiao et al., ``Gandiva: Introspective cluster scheduling for deep learning,'' in \emph{Proc. USENIX OSDI}, 2018.
+
+\bibitem{tiresias}
+C. Gu et al., ``Tiresias: A GPU cluster manager for distributed deep learning,'' in \emph{Proc. USENIX NSDI}, 2019.
+
+\bibitem{themis}
+S. Mahajan et al., ``Themis: Fair and efficient GPU cluster scheduling,'' in \emph{Proc. USENIX NSDI}, 2020.
+
+\bibitem{drf}
+A. Ghodsi et al., ``Dominant resource fairness: Fair allocation of multiple resource types,'' in \emph{Proc. USENIX NSDI}, 2011.
+
+\bibitem{quincy}
+M. Isard et al., ``Quincy: Fair scheduling for distributed computing clusters,'' in \emph{Proc. ACM SOSP}, 2009.
+
+\bibitem{carbyne}
+A. Narayanan et al., ``Carbyne: Predictive scheduling for ML jobs,'' in \emph{Proc. MLSys}, 2021.
+
+\bibitem{resnet}
+K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE CVPR}, 2016.
+
+\bibitem{lstm}
+S. Hochreiter and J. Schmidhuber, ``Long short-term memory,'' \emph{Neural Computation}, vol. 9, no. 8, pp. 1735--1780, 1997.
+
+\bibitem{bert}
+J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, ``BERT: Pre-training of deep bidirectional transformers for language understanding,'' in \emph{Proc. NAACL}, 2019.
+
+\bibitem{hyperband}
+L. Li, K. Jamieson, G. DeSalvo, A. Rostamizadeh, and A. Talwalkar, ``Hyperband: A novel bandit-based approach to hyperparameter optimization,'' \emph{Journal of Machine Learning Research}, vol. 18, no. 185, pp. 1--52, 2018.
+
+\bibitem{googletrace}
+C. Reiss, J. Wilkes, and J. L. Hellerstein, ``Heterogeneity and dynamicity of clouds at scale,'' in \emph{Proc. ACM SoCC}, 2012.
+
+\bibitem{alibaba}
+Q. Weng et al., ``MLaaS in the wild: Workload analysis and scheduling implications,'' in \emph{Proc. USENIX NSDI}, 2022.
+
+\bibitem{dawnbench}
+C. Coleman et al., ``DAWNBench: An end-to-end deep learning benchmark and competition,'' in \emph{NeurIPS Workshop on Machine Learning Systems}, 2017.
+
+\end{thebibliography}
+\endgroup
+
+\end{document}

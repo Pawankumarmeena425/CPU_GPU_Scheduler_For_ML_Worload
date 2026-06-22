@@ -1,0 +1,314 @@
+Using device: cuda
+
+===== Strategy 1: Synchronous Checkpointing =====
+Epoch [1/100], Accuracy: 96.44%, SaveTime: 0.104s, EpochTime: 11.281s
+Epoch [2/100], Accuracy: 97.49%, SaveTime: 0.104s, EpochTime: 10.937s
+Epoch [3/100], Accuracy: 98.27%, SaveTime: 0.104s, EpochTime: 10.782s
+Epoch [4/100], Accuracy: 98.14%, SaveTime: 0.104s, EpochTime: 11.108s
+Epoch [5/100], Accuracy: 98.36%, SaveTime: 0.104s, EpochTime: 11.076s
+Epoch [6/100], Accuracy: 98.25%, SaveTime: 0.104s, EpochTime: 10.603s
+Epoch [7/100], Accuracy: 98.56%, SaveTime: 0.103s, EpochTime: 9.860s
+Epoch [8/100], Accuracy: 98.66%, SaveTime: 0.103s, EpochTime: 10.742s
+Epoch [9/100], Accuracy: 98.51%, SaveTime: 0.105s, EpochTime: 9.628s
+Epoch [10/100], Accuracy: 98.62%, SaveTime: 0.104s, EpochTime: 10.349s
+Epoch [11/100], Accuracy: 98.56%, SaveTime: 0.104s, EpochTime: 11.020s
+Epoch [12/100], Accuracy: 98.68%, SaveTime: 0.104s, EpochTime: 10.923s
+Epoch [13/100], Accuracy: 98.66%, SaveTime: 0.103s, EpochTime: 10.941s
+Epoch [14/100], Accuracy: 98.56%, SaveTime: 0.106s, EpochTime: 11.018s
+Epoch [15/100], Accuracy: 98.72%, SaveTime: 0.106s, EpochTime: 10.846s
+Epoch [16/100], Accuracy: 98.50%, SaveTime: 0.103s, EpochTime: 10.342s
+Epoch [17/100], Accuracy: 98.58%, SaveTime: 0.104s, EpochTime: 11.160s
+Epoch [18/100], Accuracy: 98.76%, SaveTime: 0.106s, EpochTime: 11.053s
+Epoch [19/100], Accuracy: 98.69%, SaveTime: 0.104s, EpochTime: 11.143s
+Epoch [20/100], Accuracy: 98.53%, SaveTime: 0.104s, EpochTime: 10.929s
+Epoch [21/100], Accuracy: 98.84%, SaveTime: 0.104s, EpochTime: 10.768s
+Epoch [22/100], Accuracy: 98.84%, SaveTime: 0.104s, EpochTime: 9.673s
+Epoch [23/100], Accuracy: 98.85%, SaveTime: 0.104s, EpochTime: 9.639s
+Epoch [24/100], Accuracy: 98.85%, SaveTime: 0.103s, EpochTime: 9.736s
+Epoch [25/100], Accuracy: 98.68%, SaveTime: 0.104s, EpochTime: 10.308s
+Epoch [26/100], Accuracy: 98.59%, SaveTime: 0.104s, EpochTime: 11.220s
+Epoch [27/100], Accuracy: 98.69%, SaveTime: 0.105s, EpochTime: 11.038s
+Epoch [28/100], Accuracy: 98.45%, SaveTime: 0.104s, EpochTime: 11.003s
+Epoch [29/100], Accuracy: 98.75%, SaveTime: 0.103s, EpochTime: 11.028s
+Epoch [30/100], Accuracy: 98.73%, SaveTime: 0.104s, EpochTime: 10.851s
+Epoch [31/100], Accuracy: 98.78%, SaveTime: 0.105s, EpochTime: 11.059s
+Epoch [32/100], Accuracy: 98.62%, SaveTime: 0.104s, EpochTime: 10.815s
+Epoch [33/100], Accuracy: 98.65%, SaveTime: 0.104s, EpochTime: 11.017s
+Epoch [34/100], Accuracy: 98.92%, SaveTime: 0.104s, EpochTime: 10.959s
+Epoch [35/100], Accuracy: 98.47%, SaveTime: 0.104s, EpochTime: 10.611s
+Epoch [36/100], Accuracy: 98.71%, SaveTime: 0.104s, EpochTime: 11.205s
+Epoch [37/100], Accuracy: 98.87%, SaveTime: 0.104s, EpochTime: 10.784s
+Epoch [38/100], Accuracy: 98.83%, SaveTime: 0.104s, EpochTime: 10.853s
+Epoch [39/100], Accuracy: 98.85%, SaveTime: 0.104s, EpochTime: 10.550s
+Epoch [40/100], Accuracy: 98.73%, SaveTime: 0.104s, EpochTime: 10.924s
+Epoch [41/100], Accuracy: 98.78%, SaveTime: 0.104s, EpochTime: 11.011s
+Epoch [42/100], Accuracy: 98.82%, SaveTime: 0.104s, EpochTime: 10.758s
+Epoch [43/100], Accuracy: 98.82%, SaveTime: 0.103s, EpochTime: 10.706s
+Epoch [44/100], Accuracy: 98.85%, SaveTime: 0.104s, EpochTime: 10.256s
+Epoch [45/100], Accuracy: 98.77%, SaveTime: 0.104s, EpochTime: 10.925s
+Epoch [46/100], Accuracy: 98.81%, SaveTime: 0.104s, EpochTime: 10.880s
+Epoch [47/100], Accuracy: 98.93%, SaveTime: 0.104s, EpochTime: 10.990s
+Epoch [48/100], Accuracy: 98.61%, SaveTime: 0.104s, EpochTime: 11.011s
+Epoch [49/100], Accuracy: 98.75%, SaveTime: 0.104s, EpochTime: 11.069s
+Epoch [50/100], Accuracy: 98.78%, SaveTime: 0.104s, EpochTime: 11.030s
+Epoch [51/100], Accuracy: 98.68%, SaveTime: 0.104s, EpochTime: 10.793s
+Epoch [52/100], Accuracy: 98.70%, SaveTime: 0.103s, EpochTime: 10.275s
+Epoch [53/100], Accuracy: 98.67%, SaveTime: 0.104s, EpochTime: 11.134s
+Epoch [54/100], Accuracy: 98.72%, SaveTime: 0.105s, EpochTime: 10.887s
+Epoch [55/100], Accuracy: 98.78%, SaveTime: 0.105s, EpochTime: 10.895s
+Epoch [56/100], Accuracy: 98.93%, SaveTime: 0.106s, EpochTime: 10.602s
+Epoch [57/100], Accuracy: 98.79%, SaveTime: 0.104s, EpochTime: 10.962s
+Epoch [58/100], Accuracy: 98.77%, SaveTime: 0.105s, EpochTime: 10.964s
+Epoch [59/100], Accuracy: 98.76%, SaveTime: 0.104s, EpochTime: 11.057s
+Epoch [60/100], Accuracy: 98.72%, SaveTime: 0.103s, EpochTime: 10.921s
+Epoch [61/100], Accuracy: 98.89%, SaveTime: 0.104s, EpochTime: 11.022s
+Epoch [62/100], Accuracy: 98.77%, SaveTime: 0.104s, EpochTime: 10.985s
+Epoch [63/100], Accuracy: 98.74%, SaveTime: 0.103s, EpochTime: 10.936s
+Epoch [64/100], Accuracy: 98.81%, SaveTime: 0.103s, EpochTime: 10.597s
+Epoch [65/100], Accuracy: 98.75%, SaveTime: 0.103s, EpochTime: 9.720s
+Epoch [66/100], Accuracy: 98.80%, SaveTime: 0.103s, EpochTime: 9.638s
+Epoch [67/100], Accuracy: 98.76%, SaveTime: 0.103s, EpochTime: 9.647s
+Epoch [68/100], Accuracy: 98.74%, SaveTime: 0.104s, EpochTime: 10.848s
+Epoch [69/100], Accuracy: 98.88%, SaveTime: 0.104s, EpochTime: 10.889s
+Epoch [70/100], Accuracy: 98.95%, SaveTime: 0.104s, EpochTime: 11.109s
+Epoch [71/100], Accuracy: 98.93%, SaveTime: 0.104s, EpochTime: 10.905s
+Epoch [72/100], Accuracy: 98.93%, SaveTime: 0.104s, EpochTime: 10.863s
+Epoch [73/100], Accuracy: 98.96%, SaveTime: 0.104s, EpochTime: 10.945s
+Epoch [74/100], Accuracy: 98.96%, SaveTime: 0.104s, EpochTime: 11.047s
+Epoch [75/100], Accuracy: 98.98%, SaveTime: 0.104s, EpochTime: 11.053s
+Epoch [76/100], Accuracy: 98.98%, SaveTime: 0.104s, EpochTime: 11.225s
+Epoch [77/100], Accuracy: 98.94%, SaveTime: 0.104s, EpochTime: 10.939s
+Epoch [78/100], Accuracy: 98.97%, SaveTime: 0.104s, EpochTime: 10.915s
+Epoch [79/100], Accuracy: 99.00%, SaveTime: 0.104s, EpochTime: 11.118s
+Epoch [80/100], Accuracy: 98.99%, SaveTime: 0.104s, EpochTime: 10.228s
+Epoch [81/100], Accuracy: 99.00%, SaveTime: 0.104s, EpochTime: 10.989s
+Epoch [82/100], Accuracy: 99.01%, SaveTime: 0.104s, EpochTime: 11.056s
+Epoch [83/100], Accuracy: 98.96%, SaveTime: 0.104s, EpochTime: 10.951s
+Epoch [84/100], Accuracy: 98.97%, SaveTime: 0.104s, EpochTime: 10.971s
+Epoch [85/100], Accuracy: 98.97%, SaveTime: 0.104s, EpochTime: 10.929s
+Epoch [86/100], Accuracy: 98.97%, SaveTime: 0.104s, EpochTime: 11.088s
+Epoch [87/100], Accuracy: 98.95%, SaveTime: 0.106s, EpochTime: 10.190s
+Epoch [88/100], Accuracy: 98.98%, SaveTime: 0.104s, EpochTime: 10.801s
+Epoch [89/100], Accuracy: 98.97%, SaveTime: 0.104s, EpochTime: 11.002s
+Epoch [90/100], Accuracy: 98.98%, SaveTime: 0.104s, EpochTime: 10.952s
+Epoch [91/100], Accuracy: 98.07%, SaveTime: 0.106s, EpochTime: 10.371s
+Epoch [92/100], Accuracy: 98.63%, SaveTime: 0.104s, EpochTime: 10.895s
+Epoch [93/100], Accuracy: 98.53%, SaveTime: 0.103s, EpochTime: 10.016s
+Epoch [94/100], Accuracy: 98.69%, SaveTime: 0.104s, EpochTime: 11.013s
+Epoch [95/100], Accuracy: 98.68%, SaveTime: 0.104s, EpochTime: 10.635s
+Epoch [96/100], Accuracy: 98.56%, SaveTime: 0.103s, EpochTime: 9.631s
+Epoch [97/100], Accuracy: 98.67%, SaveTime: 0.103s, EpochTime: 9.596s
+Epoch [98/100], Accuracy: 98.54%, SaveTime: 0.104s, EpochTime: 10.031s
+Epoch [99/100], Accuracy: 98.60%, SaveTime: 0.104s, EpochTime: 10.569s
+Epoch [100/100], Accuracy: 98.68%, SaveTime: 0.104s, EpochTime: 11.011s
+
+===== Strategy 2: Persist() Pipelining =====
+Epoch [1/100], Accuracy: 96.45%, EpochTime: 9.852s
+Epoch [2/100], Accuracy: 97.74%, EpochTime: 10.873s
+Epoch [3/100], Accuracy: 97.94%, EpochTime: 10.909s
+Epoch [4/100], Accuracy: 97.91%, EpochTime: 10.976s
+Epoch [5/100], Accuracy: 98.53%, EpochTime: 10.976s
+Epoch [6/100], Accuracy: 98.49%, EpochTime: 10.888s
+Epoch [7/100], Accuracy: 98.53%, EpochTime: 10.922s
+Epoch [8/100], Accuracy: 98.85%, EpochTime: 10.954s
+Epoch [9/100], Accuracy: 98.64%, EpochTime: 10.834s
+Epoch [10/100], Accuracy: 98.74%, EpochTime: 10.754s
+Epoch [11/100], Accuracy: 98.60%, EpochTime: 10.969s
+Epoch [12/100], Accuracy: 98.73%, EpochTime: 10.654s
+Epoch [13/100], Accuracy: 98.69%, EpochTime: 10.356s
+Epoch [14/100], Accuracy: 98.64%, EpochTime: 10.422s
+Epoch [15/100], Accuracy: 98.70%, EpochTime: 10.916s
+Epoch [16/100], Accuracy: 98.63%, EpochTime: 10.799s
+Epoch [17/100], Accuracy: 98.68%, EpochTime: 10.979s
+Epoch [18/100], Accuracy: 98.64%, EpochTime: 10.854s
+Epoch [19/100], Accuracy: 98.70%, EpochTime: 10.749s
+Epoch [20/100], Accuracy: 98.45%, EpochTime: 10.588s
+Epoch [21/100], Accuracy: 98.66%, EpochTime: 11.101s
+Epoch [22/100], Accuracy: 98.67%, EpochTime: 10.879s
+Epoch [23/100], Accuracy: 98.67%, EpochTime: 10.474s
+Epoch [24/100], Accuracy: 98.48%, EpochTime: 10.750s
+Epoch [25/100], Accuracy: 98.60%, EpochTime: 10.426s
+Epoch [26/100], Accuracy: 98.70%, EpochTime: 10.624s
+Epoch [27/100], Accuracy: 98.81%, EpochTime: 10.722s
+Epoch [28/100], Accuracy: 98.70%, EpochTime: 10.389s
+Epoch [29/100], Accuracy: 98.68%, EpochTime: 10.827s
+Epoch [30/100], Accuracy: 98.73%, EpochTime: 10.760s
+Epoch [31/100], Accuracy: 98.85%, EpochTime: 10.804s
+Epoch [32/100], Accuracy: 98.78%, EpochTime: 10.321s
+Epoch [33/100], Accuracy: 98.82%, EpochTime: 10.103s
+Epoch [34/100], Accuracy: 98.70%, EpochTime: 10.470s
+Epoch [35/100], Accuracy: 98.80%, EpochTime: 10.943s
+Epoch [36/100], Accuracy: 98.66%, EpochTime: 10.907s
+Epoch [37/100], Accuracy: 98.70%, EpochTime: 11.054s
+Epoch [38/100], Accuracy: 98.91%, EpochTime: 10.867s
+Epoch [39/100], Accuracy: 98.95%, EpochTime: 10.931s
+Epoch [40/100], Accuracy: 98.77%, EpochTime: 10.727s
+Epoch [41/100], Accuracy: 98.55%, EpochTime: 11.073s
+Epoch [42/100], Accuracy: 98.89%, EpochTime: 10.698s
+Epoch [43/100], Accuracy: 98.86%, EpochTime: 11.081s
+Epoch [44/100], Accuracy: 98.70%, EpochTime: 9.870s
+Epoch [45/100], Accuracy: 98.67%, EpochTime: 10.908s
+Epoch [46/100], Accuracy: 98.61%, EpochTime: 11.015s
+Epoch [47/100], Accuracy: 98.68%, EpochTime: 11.126s
+Epoch [48/100], Accuracy: 98.80%, EpochTime: 11.038s
+Epoch [49/100], Accuracy: 98.90%, EpochTime: 10.786s
+Epoch [50/100], Accuracy: 98.91%, EpochTime: 10.668s
+Epoch [51/100], Accuracy: 98.91%, EpochTime: 10.918s
+Epoch [52/100], Accuracy: 98.92%, EpochTime: 11.011s
+Epoch [53/100], Accuracy: 98.98%, EpochTime: 10.479s
+Epoch [54/100], Accuracy: 98.94%, EpochTime: 10.000s
+Epoch [55/100], Accuracy: 98.96%, EpochTime: 10.004s
+Epoch [56/100], Accuracy: 99.00%, EpochTime: 9.699s
+Epoch [57/100], Accuracy: 99.02%, EpochTime: 10.602s
+Epoch [58/100], Accuracy: 98.49%, EpochTime: 10.650s
+Epoch [59/100], Accuracy: 98.68%, EpochTime: 10.111s
+Epoch [60/100], Accuracy: 98.85%, EpochTime: 10.303s
+Epoch [61/100], Accuracy: 98.77%, EpochTime: 10.792s
+Epoch [62/100], Accuracy: 98.65%, EpochTime: 10.846s
+Epoch [63/100], Accuracy: 98.77%, EpochTime: 10.868s
+Epoch [64/100], Accuracy: 98.83%, EpochTime: 10.894s
+Epoch [65/100], Accuracy: 98.92%, EpochTime: 10.667s
+Epoch [66/100], Accuracy: 98.76%, EpochTime: 10.970s
+Epoch [67/100], Accuracy: 98.79%, EpochTime: 10.745s
+Epoch [68/100], Accuracy: 98.69%, EpochTime: 10.854s
+Epoch [69/100], Accuracy: 98.78%, EpochTime: 10.752s
+Epoch [70/100], Accuracy: 98.64%, EpochTime: 10.801s
+Epoch [71/100], Accuracy: 98.77%, EpochTime: 11.120s
+Epoch [72/100], Accuracy: 98.80%, EpochTime: 9.947s
+Epoch [73/100], Accuracy: 98.87%, EpochTime: 10.402s
+Epoch [74/100], Accuracy: 98.88%, EpochTime: 10.819s
+Epoch [75/100], Accuracy: 98.78%, EpochTime: 9.977s
+Epoch [76/100], Accuracy: 98.74%, EpochTime: 10.763s
+Epoch [77/100], Accuracy: 98.57%, EpochTime: 10.810s
+Epoch [78/100], Accuracy: 98.87%, EpochTime: 10.739s
+Epoch [79/100], Accuracy: 98.75%, EpochTime: 10.411s
+Epoch [80/100], Accuracy: 98.58%, EpochTime: 10.848s
+Epoch [81/100], Accuracy: 98.64%, EpochTime: 10.711s
+Epoch [82/100], Accuracy: 98.76%, EpochTime: 10.969s
+Epoch [83/100], Accuracy: 98.76%, EpochTime: 10.813s
+Epoch [84/100], Accuracy: 98.66%, EpochTime: 10.752s
+Epoch [85/100], Accuracy: 98.72%, EpochTime: 10.831s
+Epoch [86/100], Accuracy: 98.73%, EpochTime: 11.039s
+Epoch [87/100], Accuracy: 98.78%, EpochTime: 10.765s
+Epoch [88/100], Accuracy: 98.77%, EpochTime: 10.896s
+Epoch [89/100], Accuracy: 98.65%, EpochTime: 10.677s
+Epoch [90/100], Accuracy: 98.72%, EpochTime: 10.871s
+Epoch [91/100], Accuracy: 98.83%, EpochTime: 10.247s
+Epoch [92/100], Accuracy: 98.68%, EpochTime: 9.466s
+Epoch [93/100], Accuracy: 98.80%, EpochTime: 10.560s
+Epoch [94/100], Accuracy: 98.86%, EpochTime: 10.677s
+Epoch [95/100], Accuracy: 98.88%, EpochTime: 10.953s
+Epoch [96/100], Accuracy: 98.86%, EpochTime: 10.453s
+Epoch [97/100], Accuracy: 98.75%, EpochTime: 10.917s
+Epoch [98/100], Accuracy: 98.85%, EpochTime: 10.808s
+Epoch [99/100], Accuracy: 98.75%, EpochTime: 10.987s
+Epoch [100/100], Accuracy: 98.49%, EpochTime: 9.504s
+
+===== Strategy 3: Snapshot() + Persist() Pipelining =====
+Epoch [1/100], Accuracy: 96.76%, EpochTime: 10.601s
+Epoch [2/100], Accuracy: 97.73%, EpochTime: 10.964s
+Epoch [3/100], Accuracy: 98.18%, EpochTime: 10.555s
+Epoch [4/100], Accuracy: 98.25%, EpochTime: 10.962s
+Epoch [5/100], Accuracy: 98.47%, EpochTime: 10.987s
+Epoch [6/100], Accuracy: 98.49%, EpochTime: 10.910s
+Epoch [7/100], Accuracy: 98.33%, EpochTime: 10.931s
+Epoch [8/100], Accuracy: 98.61%, EpochTime: 10.758s
+Epoch [9/100], Accuracy: 98.59%, EpochTime: 10.822s
+Epoch [10/100], Accuracy: 98.51%, EpochTime: 10.859s
+Epoch [11/100], Accuracy: 98.44%, EpochTime: 10.943s
+Epoch [12/100], Accuracy: 98.66%, EpochTime: 10.828s
+Epoch [13/100], Accuracy: 98.41%, EpochTime: 11.002s
+Epoch [14/100], Accuracy: 98.64%, EpochTime: 10.718s
+Epoch [15/100], Accuracy: 98.36%, EpochTime: 10.324s
+Epoch [16/100], Accuracy: 98.82%, EpochTime: 9.550s
+Epoch [17/100], Accuracy: 98.78%, EpochTime: 9.956s
+Epoch [18/100], Accuracy: 98.73%, EpochTime: 10.135s
+Epoch [19/100], Accuracy: 98.74%, EpochTime: 10.771s
+Epoch [20/100], Accuracy: 98.77%, EpochTime: 10.891s
+Epoch [21/100], Accuracy: 98.56%, EpochTime: 9.654s
+Epoch [22/100], Accuracy: 98.79%, EpochTime: 9.615s
+Epoch [23/100], Accuracy: 98.67%, EpochTime: 10.819s
+Epoch [24/100], Accuracy: 98.76%, EpochTime: 10.893s
+Epoch [25/100], Accuracy: 98.70%, EpochTime: 9.707s
+Epoch [26/100], Accuracy: 98.84%, EpochTime: 10.174s
+Epoch [27/100], Accuracy: 98.59%, EpochTime: 10.266s
+Epoch [28/100], Accuracy: 98.53%, EpochTime: 10.776s
+Epoch [29/100], Accuracy: 98.74%, EpochTime: 10.710s
+Epoch [30/100], Accuracy: 98.61%, EpochTime: 10.930s
+Epoch [31/100], Accuracy: 98.60%, EpochTime: 10.922s
+Epoch [32/100], Accuracy: 98.73%, EpochTime: 10.453s
+Epoch [33/100], Accuracy: 98.72%, EpochTime: 10.909s
+Epoch [34/100], Accuracy: 98.75%, EpochTime: 10.191s
+Epoch [35/100], Accuracy: 98.04%, EpochTime: 10.718s
+Epoch [36/100], Accuracy: 98.80%, EpochTime: 10.962s
+Epoch [37/100], Accuracy: 98.75%, EpochTime: 11.069s
+Epoch [38/100], Accuracy: 98.56%, EpochTime: 9.768s
+Epoch [39/100], Accuracy: 98.80%, EpochTime: 10.873s
+Epoch [40/100], Accuracy: 98.74%, EpochTime: 10.881s
+Epoch [41/100], Accuracy: 98.72%, EpochTime: 10.770s
+Epoch [42/100], Accuracy: 98.61%, EpochTime: 10.918s
+Epoch [43/100], Accuracy: 98.86%, EpochTime: 9.493s
+Epoch [44/100], Accuracy: 98.78%, EpochTime: 10.806s
+Epoch [45/100], Accuracy: 98.75%, EpochTime: 10.019s
+Epoch [46/100], Accuracy: 98.78%, EpochTime: 9.475s
+Epoch [47/100], Accuracy: 98.74%, EpochTime: 9.466s
+Epoch [48/100], Accuracy: 98.74%, EpochTime: 10.252s
+Epoch [49/100], Accuracy: 98.65%, EpochTime: 9.868s
+Epoch [50/100], Accuracy: 98.72%, EpochTime: 9.549s
+Epoch [51/100], Accuracy: 98.77%, EpochTime: 10.484s
+Epoch [52/100], Accuracy: 98.82%, EpochTime: 10.994s
+Epoch [53/100], Accuracy: 98.81%, EpochTime: 10.779s
+Epoch [54/100], Accuracy: 98.72%, EpochTime: 10.814s
+Epoch [55/100], Accuracy: 98.74%, EpochTime: 9.974s
+Epoch [56/100], Accuracy: 98.68%, EpochTime: 9.961s
+Epoch [57/100], Accuracy: 98.66%, EpochTime: 9.474s
+Epoch [58/100], Accuracy: 98.68%, EpochTime: 9.718s
+Epoch [59/100], Accuracy: 98.75%, EpochTime: 10.582s
+Epoch [60/100], Accuracy: 98.90%, EpochTime: 10.721s
+Epoch [61/100], Accuracy: 98.93%, EpochTime: 10.681s
+Epoch [62/100], Accuracy: 98.88%, EpochTime: 10.792s
+Epoch [63/100], Accuracy: 98.90%, EpochTime: 10.565s
+Epoch [64/100], Accuracy: 98.90%, EpochTime: 10.920s
+Epoch [65/100], Accuracy: 98.85%, EpochTime: 9.930s
+Epoch [66/100], Accuracy: 98.90%, EpochTime: 9.504s
+Epoch [67/100], Accuracy: 98.91%, EpochTime: 9.530s
+Epoch [68/100], Accuracy: 98.96%, EpochTime: 10.767s
+Epoch [69/100], Accuracy: 98.98%, EpochTime: 10.371s
+Epoch [70/100], Accuracy: 98.45%, EpochTime: 10.676s
+Epoch [71/100], Accuracy: 98.76%, EpochTime: 9.466s
+Epoch [72/100], Accuracy: 98.75%, EpochTime: 9.592s
+Epoch [73/100], Accuracy: 98.74%, EpochTime: 10.818s
+Epoch [74/100], Accuracy: 98.90%, EpochTime: 9.610s
+Epoch [75/100], Accuracy: 98.62%, EpochTime: 10.864s
+Epoch [76/100], Accuracy: 98.72%, EpochTime: 9.613s
+Epoch [77/100], Accuracy: 98.70%, EpochTime: 10.699s
+Epoch [78/100], Accuracy: 98.77%, EpochTime: 10.449s
+Epoch [79/100], Accuracy: 98.70%, EpochTime: 10.685s
+Epoch [80/100], Accuracy: 98.76%, EpochTime: 10.633s
+Epoch [81/100], Accuracy: 98.78%, EpochTime: 9.501s
+Epoch [82/100], Accuracy: 98.69%, EpochTime: 9.510s
+Epoch [83/100], Accuracy: 98.72%, EpochTime: 9.522s
+Epoch [84/100], Accuracy: 98.73%, EpochTime: 10.913s
+Epoch [85/100], Accuracy: 98.61%, EpochTime: 10.894s
+Epoch [86/100], Accuracy: 98.76%, EpochTime: 10.708s
+Epoch [87/100], Accuracy: 98.64%, EpochTime: 10.639s
+Epoch [88/100], Accuracy: 98.74%, EpochTime: 10.758s
+Epoch [89/100], Accuracy: 98.63%, EpochTime: 9.805s
+Epoch [90/100], Accuracy: 98.77%, EpochTime: 9.502s
+Epoch [91/100], Accuracy: 98.64%, EpochTime: 9.573s
+Epoch [92/100], Accuracy: 98.63%, EpochTime: 10.167s
+Epoch [93/100], Accuracy: 98.70%, EpochTime: 9.504s
+Epoch [94/100], Accuracy: 98.65%, EpochTime: 9.502s
+Epoch [95/100], Accuracy: 98.69%, EpochTime: 10.693s
+Epoch [96/100], Accuracy: 98.68%, EpochTime: 10.934s
+Epoch [97/100], Accuracy: 98.62%, EpochTime: 10.642s
+Epoch [98/100], Accuracy: 98.79%, EpochTime: 10.008s
+Epoch [99/100], Accuracy: 98.84%, EpochTime: 10.626s
+Epoch [100/100], Accuracy: 98.87%, EpochTime: 10.640s
+
+================ FINAL RESULTS ================
+Synchronous Checkpointing Time: 1074.24 sec
+Persist() Pipelining Time: 1068.26 sec
+Snapshot() + Persist() Time: 1038.08 sec
+
+Plots saved successfully.

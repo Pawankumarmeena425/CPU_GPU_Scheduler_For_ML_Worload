@@ -1,0 +1,405 @@
+Intelligent GPU/CPU Scheduler for Machine Learning Workloads
+Project Report
+Pawan Kumar Meena
+
+Amol Jadhav
+
+SR No: 27057
+pawanmeena@iisc.ac.in
+Indian Institute of Science
+
+SR No: 26680
+amoljadhav@iisc.ac.in
+Indian Institute of Science
+
+Ayush Saxena
+
+Vaishnavi Jadhav
+
+SR No: 26320
+aysuhsaxena@iisc.ac.in
+Indian Institute of Science
+
+SR No: 27268
+jvaishnavi@iisc.ac.in
+Indian Institute of Science
+
+Abstract
+This report outlines the progress made in Phase 2 of our GPU/CPU
+project. Scheduling machine learning workloads in a shared academic environment. Cluster. The project aims to improve placement
+decisions. Outperforming a naive FCFS scheduler by accounting
+for measured CPU time. Measured GPU time, queue state, and GPU
+memory feasibility. Every job. In this phase, we implemented the
+core pipeline: a work-. We loaded the profiler onto our Quadro
+P2000, which is driven by a workload generator. by measured execution statistics, a SimPy-based simulation frame- Work, along
+with two schedulers for comparison. The implementation is underway. It is functionally end-to-end and already accounts for the
+key heterogeneity. Required for the scheduling problem. Meanwhile, the evalu-. The situation remains incomplete because a few
+planned workloads are still unfinished. We are still hindered by
+software compatibility problems. Therefore, we present. This document serves as an honest progress report: the system is working.
+Now, the formulation is based on actual measurements rather than
+assumptions. Unlike equal-time assumptions, the final phase will
+focus on. completing the workload suite and strengthening the
+experimental study.
+
+1
+
+Introduction
+
+Machine learning workloads exhibit substantial diversity in their
+resource requirements. Tasks such as model training, inference,
+data preprocessing, and hyperparameter optimization place different levels of demand on CPU and GPU resources. In a shared
+academic environment with limited accelerator availability, treating all jobs identically can lead to inefficient resource usage. In
+particular, assigning GPU resources without considering workload
+characteristics may result in low-benefit jobs occupying the accelerator, while jobs that depend strongly on GPU execution experience
+unnecessary delay. This observation is consistent with prior work
+on ML cluster scheduling and multi-resource fairness [5–8].
+In our Phase 1 report, we proposed a workload-aware scheduling
+approach. However, the feedback highlighted several aspects that
+needed to be defined more carefully. The notion of a job required a
+more precise formulation, CPU and GPU execution times could not
+be treated as interchangeable, and the basis for the scheduler’s priority weights needed clearer justification. In this report, we address
+these issues by explicitly modeling each job using separately measured CPU execution time, GPU execution time, memory demand,
+
+job category, arrival time, and priority level. The implementation
+has been developed entirely in Python, and the simulation framework is based on SimPy.
+At the current stage, the main contribution of this work is the
+development of a complete experimental pipeline rather than a
+final performance claim. The system now includes a profiling component, a workload generation module, a simulation framework,
+and a comparative evaluation setup. Together, these components
+establish a practical foundation for the final phase of the project
+and enable more rigorous analysis of scheduling decisions under
+heterogeneous machine learning workloads.
+
+2
+
+Problem Formulation
+
+We consider a shared compute cluster with 𝐺 available GPU slots
+and 𝐶 available CPU slots. Each incoming job 𝐽𝑖 is represented as
+𝑐𝑝𝑢
+
+𝐽𝑖 = (𝜏𝑖 , 𝑎𝑖 , 𝑝𝑖 , 𝑡𝑖
+
+𝑔𝑝𝑢
+
+, 𝑡𝑖
+
+, 𝑚𝑖 ),
+
+where 𝜏𝑖 indicates the workload category, 𝑎𝑖 is the arrival time of
+𝑐𝑝𝑢
+𝑔𝑝𝑢
+the job, and 𝑝𝑖 denotes its priority level. The terms 𝑡𝑖 and 𝑡𝑖
+represent the execution times of the same job when run on the CPU
+and GPU, respectively, while 𝑚𝑖 denotes the peak GPU memory
+required for execution. This job description avoids the simplifying
+assumption made in many basic formulations that CPU and GPU
+runtimes are comparable. In our setting, both values are treated
+separately and are obtained from profiling.
+A central quantity used by the scheduler is the acceleration
+benefit of assigning a job to the GPU, which we express through
+the speedup factor:
+𝑐𝑝𝑢
+
+𝑡
+𝑆𝑖 = 𝑖𝑔𝑝𝑢 .
+𝑡𝑖
+A larger value of 𝑆𝑖 means that the job gains more from GPU execution. On the other hand, if 𝑆𝑖 is close to 1, then sending the job
+to the GPU offers only limited advantage.
+To account for urgency, each job is associated with a timedependent weight:
+𝑤𝑖 (𝑡) = 𝑝𝑖 · 𝑢𝜏𝑖 + 𝜆(𝑡 − 𝑎𝑖 ),
+where 𝑢𝜏𝑖 is a multiplier associated with the job type and 𝜆 controls the aging effect. The first part of this expression captures the
+influence of priority and workload category, while the second part
+increases with waiting time. As a result, jobs that remain in the
+
+Pawan Kumar Meena, Amol Jadhav, Ayush Saxena, and Vaishnavi Jadhav
+
+queue for longer periods gradually become more important, which
+helps reduce starvation.
+The scheduler is designed to minimize weighted completion time
+while satisfying the available CPU capacity, GPU capacity, and GPU
+memory constraints.
+This formulation is guided by earlier work on GPU cluster scheduling, fairness in shared-resource allocation, and workload-aware
+optimization for machine learning systems [4–7].
+
+3
+
+System Architecture
+
+The current system has four layers. First, the profiling layer runs
+actual ML workloads on the Quadro P2000 and stores the results in
+benchmark_results.json. Second, the workload-generation layer
+fits distributions to those measurements and produces synthetic job
+streams with bursty arrivals. Third, the scheduling layer runs FCFS
+and the smart scheduler on the same stream using SimPy resources
+for CPUs and GPUs. Finally, the evaluation layer computes the
+metrics and generates figures.
+We use SimPy because it gives a clean discrete-event model of
+queueing, blocking, and resource contention without requiring a
+real cluster deployment. This choice also answers the earlier question about the simulation platform explicitly. At the system level,
+this design is closer to lightweight research simulators than to
+production orchestration systems such as Mesos, Borg, or Kubernetes [1–3].
+
+4
+
+Implementation Details
+
+The implementation is organized as a small pipeline of Python modules. profiler.py is responsible for collecting real measurements
+from the target machine. workload_gen.py reads those measurements and builds the sampled job stream used in the simulator.
+simulator.py drives SimPy event loop, while scheduler_fcfs.py
+and scheduler_smart.py implement the two placement policies.
+metrics.py computes weighted completion time, queue waiting
+time, turnaround time, utilization, and Jain’s fairness index, and
+plots.py generates the report figures.
+This modular structure was useful during implementation because the project is still evolving. It allowed us to debug the profiler
+independently of the simulator and to compare schedulers without
+changing the job-generation logic. It also made it easier to incorporate the professor’s feedback from Phase 1. Once the job definition
+and weighting scheme were clarified, those changes could be reflected directly in the workload generator and scheduler modules
+without restructuring the entire codebase.
+
+5
+
+Workload Profiling
+
+The profiling methodology follows the standard ML systems practice. For each workload, we discard two warmup runs and then
+measure five timed runs on each of the device. For GPU timing,
+torch.cuda.synchronize() is called both before and after the
+timed workload so that the measured interval includes all asynchronous GPU execution. Peak GPU memory is recorded using
+torch.cuda.max_memory_allocated().
+The current profiled workload set includes ResNet-18 training,
+LSTM language model training, ResNet-50 inference, a CNN HPO
+trial, and several CPU-only tasks such as BERT tokenization, PCA
+
+with scaling, and logistic regression HPO. MobileNetV2 training,
+MobileNetV2 inference, and DistilBERT inference are not yet available in the current environment because of torchvision and transformers compatibility issues. We are keeping this limitation explicit
+because this report documents work in progress rather than a final
+completed system. The selected workload set mixes representative tasks from computer vision, NLP, and classical ML, following
+widely used models and benchmarks such as ResNet [9], LSTM
+language models [10], BERT-style NLP pipelines [11], Hyperbandstyle HPO workloads [12], and end-to-end benchmarking practice
+from DAWNBench [15].
+The measured values already show why scheduling matters.
+ResNet-18 training takes about 55.18 seconds on CPU and 14.52
+seconds on GPU, giving a speedup of about 3.80×. LSTM training
+takes 42.73 seconds on CPU and 13.72 seconds on GPU, giving
+3.12×. ResNet-50 inference shows the largest measured speedup
+so far, around 6.61×. These results confirm that different jobs have
+materially different benefit from GPU acceleration.
+For the simulation stage, these measured values are not used
+directly as a fixed list of jobs. Instead, they are converted into
+distribution parameters from which many synthetic jobs can be
+sampled. This step is important because the scheduler should be
+evaluated under repeated and bursty job arrivals rather than on
+a tiny hand-crafted set of examples. The current implementation
+uses this measured data to construct realistic job durations and
+memory requirements while still allowing controlled multi-seed
+experiments. The current measured profiles are summarized in
+Table 1. Using sampled rather than fixed durations is also consistent
+with prior workload-trace studies showing strong heterogeneity
+and right-skewed runtime behaviour in shared systems [13, 14].
+Note. Three planned workloads are not included in Table 1: MobileNetV2 training, MobileNetV2 inference, and DistilBERT inference. These are currently blocked by software compatibility issues
+in the active environment and will be added after the profiling stack
+is fully stabilized.
+
+Figure 2: Measured CPU and GPU times for the profiled GPUcapable workloads.
+
+6
+
+Scheduling Policy
+
+The FCFS baseline simply schedules jobs in arrival order. If a suitable
+GPU slot is available, a job may be sent to GPU; otherwise it is
+assigned to CPU or waits. This policy is easy to implement but
+does not use any information about speedup or congestion. Our
+comparison against FCFS is meant to provide a simple baseline
+similar in spirit to the FIFO-style queueing behaviour discussed in
+prior cluster schedulers [5, 6].
+
+Intelligent GPU/CPU Scheduler for Machine Learning Workloads
+
+Figure 1: Pipeline of the proposed system.
+Table 1: Current measured workload characteristics on the Quadro P2000. Times are mean ± standard deviation over five
+synchronized runs.
+Workload
+ResNet-18 training
+LSTM LM training
+ResNet-50 inference
+CNN HPO trial
+BERT tokenizer
+PCA + Scaler
+LogReg HPO
+
+CPU (s)
+
+GPU (s)
+
+Speedup
+
+VRAM
+
+55.18 ± 0.13
+42.73 ± 0.15
+2.59 ± 0.05
+6.52 ± 0.04
+CPU only
+CPU only
+CPU only
+
+14.52 ± 0.08
+13.72 ± 0.08
+0.39 ± 0.00
+1.71 ± 0.01
+—
+—
+—
+
+3.80×
+3.12×
+6.61×
+3.81×
+—
+—
+—
+
+458 MB
+881 MB
+789 MB
+71 MB
+—
+—
+—
+
+Our scheduler uses a dynamic threshold
+𝛼 (𝑡) = 𝛼 0 + 𝜅
+
+𝑄𝑔 (𝑡)
+,
+𝐺
+
+where 𝑄𝑔 (𝑡) is the current GPU queue length, 𝐺 is the number
+of GPU slots, 𝛼 0 is the base threshold, and 𝜅 controls how much
+the threshold rises with congestion. A job is sent to GPU only if
+its speedup ratio exceeds 𝛼 (𝑡) and its memory fits within GPU
+capacity. Otherwise, it is sent to CPU. The idea is simple: when
+the GPU queue is light, the scheduler can be permissive; when the
+queue is long, the GPU is reserved for jobs that gain the most from
+acceleration.
+
+7
+
+Experimental Setup and Current Results
+
+The current evaluation is intentionally limited. The simulator is
+working, the metric pipeline is complete, and the sensitivity analysis already shows the expected trend. However, the currently saved
+FCFS-versus-smart run does not yet show a large separation between the two schedulers. We believe this is because the current
+workload mix is still incomplete and not yet harsh enough to stress
+the policy under heavy contention.
+The present experimental setup uses synthetic arrivals generated from a bursty non-homogeneous process, together with the
+measured CPU/GPU characteristics discussed above. The point of
+this setup is not to claim that the current numbers are final, but to
+verify that the whole pipeline behaves sensibly. At this stage, this
+is already a meaningful result: the profiler, simulator, and metrics
+stack are now connected well enough that we can change workload
+
+assumptions, rerun the simulator, and study how the scheduler
+responds.
+At this stage, the strongest conclusion is not that the proposed
+policy has already been fully validated, but that the framework is
+now capable of supporting that validation. The profiling stage gives
+realistic device times, the workload generator converts those measurements into repeatable job streams, and the simulator produces
+the metrics needed for comparison. This is exactly the milestone
+the implementation was meant to achieve.
+The clearest useful result at this stage comes from the threshold
+sweep. For smaller values of 𝛼 0 , weighted completion time remains
+low. When 𝛼 0 becomes too large, the scheduler becomes overly
+conservative, GPU utilization drops, and weighted completion time
+rises. At the same time, fairness improves. This is the expected
+trade-off and it gives confidence that the policy is behaving in
+the right qualitative direction even before the final workload suite
+is complete. We evaluate fairness using Jain’s fairness index, a
+standard metric for shared-resource systems [8].
+
+Figure 3: Sensitivity of the scheduler to the base threshold
+𝛼0.
+
+Pawan Kumar Meena, Amol Jadhav, Ayush Saxena, and Vaishnavi Jadhav
+
+8
+
+Current Status and Future Work
+
+The main outcome so far is that the complete software pipeline is
+now implemented. We have moved beyond the initial formulation
+and now have a profiler, workload generator, simulator, and two
+schedulers operating in a single framework. This is a meaningful milestone because the project is now grounded in measured
+workload behaviour rather than simplified equal-time assumptions.
+The next phase will focus on completing the missing profiles,
+regenerating the workload distributions, evaluating under heavier
+burst conditions, increasing the number of seeds, and adding one
+or two more baselines. We also plan to extend the scheduler with
+preemption support if time permits.
+Another important next step is to improve the realism of the
+workload mix. At present, the profiling data already captures useful heterogeneity, but the missing MobileNetV2 and DistilBERT
+workloads reduce the diversity of the job stream. Completing those
+profiles should give a better balance between highly GPU-favorable
+workloads and lighter tasks, which in turn should produce a more
+informative comparison between FCFS and the proposed policy.
+We also plan to strengthen the write-up in the final phase by
+reporting the final scheduler results together with the exact experiment settings under which they are obtained. That includes the
+burst parameters, number of simulation seeds, threshold parameters, and a clearer comparison against additional baselines. Doing
+so will make the final report much stronger than the current report
+and better aligned with the style of systems papers that evaluate
+schedulers through controlled comparative experiments [5–7].
+
+9
+
+Conclusion
+
+This work establishes the technical foundation of the project. The
+simulator platform is defined, the job model is now explicit, separate
+CPU and GPU execution times are measured rather than assumed,
+and the scheduling logic has been implemented and tested on real
+workload profiles. Although the project is not yet complete, the
+progress so far is substantial and gives a clear path to the final
+evaluation.
+At the same time, the current report also makes clear what still
+needs to be completed before the final claim can be made. The
+scheduler has to be retested after the missing workload profiles are
+added, and the final evaluation must include a broader workload
+mix and a more complete set of comparative experiments. Even
+with these limitations, the present implementation already shows
+that the project is technically sound and that the remaining work is
+an extension of a working system rather than a restart from scratch.
+
+References
+[1] A. Verma et al. 2015. Large-scale cluster management at Google with Borg.
+Proceedings of EuroSys.
+[2] B. Hindman et al. 2011. Mesos: A platform for fine-grained resource sharing in
+the data center. Proceedings of NSDI.
+[3] B. Burns et al. 2016. Borg, Omega, and Kubernetes. ACM Queue.
+[4] H. Peng et al. 2018. Optimus: An efficient dynamic resource scheduler for deep
+learning clusters. Proceedings of EuroSys.
+[5] W. Xiao et al. 2018. Gandiva: Introspective cluster scheduling for deep learning.
+Proceedings of OSDI.
+[6] J. Gu et al. 2019. Tiresias: A GPU cluster manager for distributed deep learning.
+Proceedings of NSDI.
+
+[7] Mahajan, et al. 2020. Themis: Fair and efficient GPU cluster scheduling. Proceedings of NSDI.
+[8] A. Ghodsi et al. 2011. Dominant resource fairness: Fair allocation of multiple
+resource types. Proceedings of NSDI.
+[9] K. He et al. 2016. Deep residual learning for image recognition. Proceedings of
+CVPR.
+[10] S. Hochreiter and J. Schmidhuber. 1997. Long short-term memory. Neural Computation.
+[11] J. Devlin et al. 2019. BERT: Pre-training of deep bidirectional transformers for
+language understanding. Proceedings of NAACL.
+[12] L. Li et al. 2018. Hyperband: A Novel Bandit-Based Approach to Hyperparameter
+Optimization. Journal of Machine Learning Research.
+[13] C. Reiss et al. 2012. Heterogeneity and dynamicity of clouds at scale. Proceedings
+of SoCC.
+[14] Q. Weng et al. 2022. MLaaS in the wild: Workload analysis and scheduling
+implications. In Proceedings of the 19th USENIX Symposium on Networked Systems
+Design and Implementation (NSDI ’22). USENIX..
+[15] C. Coleman et al. 2017. DAWNBench: An end-to-end deep learning benchmark
+and competition. In Proceedings of the NeurIPS 2017 Workshop on Machine Learning
+Systems..
+
+
